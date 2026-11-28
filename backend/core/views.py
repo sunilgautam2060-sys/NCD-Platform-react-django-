@@ -1,19 +1,24 @@
 from django.http import JsonResponse
+from django.http import FileResponse, Http404
+from django.core.files.storage import default_storage
+from django.core.exceptions import PermissionDenied
+from django.utils.text import get_valid_filename
 from django.contrib.auth import get_user_model
 from django.db import connection, transaction
 from django.db.utils import OperationalError
 from django.db.models import Q
-from rest_framework import viewsets, status, serializers
+from rest_framework import viewsets, status, serializers, generics
 from rest_framework.authtoken.models import Token
 from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.views import APIView
 from rest_framework.decorators import action
 from django.db import IntegrityError
 from django.utils import timezone
-from .models import AccountProfile, Patient, Screening, Appointment, Notification
-from .permissions import IsClinicAccount, IsProvider, account_role, linked_patient_id
+from .models import AccountProfile, Patient, Screening, Appointment, Notification, ProviderDocument, refresh_provider_verification_status
+from .permissions import IsClinicAccount, IsProvider, IsProviderEnrollmentUser, account_role, linked_patient_id
 from .serializers import (
     PatientRegistrationSerializer,
     PatientSerializer,
@@ -24,6 +29,7 @@ from .serializers import (
     NotificationSerializer,
     ChangePasswordSerializer,
     ProfileUpdateSerializer,
+    ProviderDocumentSerializer,
 )
 
 def health_check(request):
@@ -63,6 +69,9 @@ def account_response_data(user):
         'is_admin': user.is_superuser,
         'patient_id': patient_id,
         'specialty': profile.specialty if profile and role == AccountProfile.PROVIDER else None,
+        'verification_status': profile.verification_status if profile and role == AccountProfile.PROVIDER else (
+            AccountProfile.VERIFICATION_APPROVED if user.is_superuser else None
+        ),
     }
 
 
@@ -73,6 +82,7 @@ class ProviderListView(APIView):
         profiles = AccountProfile.objects.select_related('user').filter(
             role=AccountProfile.PROVIDER,
             is_approved=True,
+            verification_status=AccountProfile.VERIFICATION_APPROVED,
             user__is_active=True,
         ).order_by('user__first_name', 'user__last_name', 'user__email')
         return Response([
@@ -120,6 +130,61 @@ class ProviderRegistrationView(APIView):
             {'detail': 'Provider request submitted. A clinic administrator must approve it before sign-in.'},
             status=status.HTTP_202_ACCEPTED,
         )
+
+
+class ProviderDocumentListCreateView(generics.ListCreateAPIView):
+    serializer_class = ProviderDocumentSerializer
+    permission_classes = [IsAuthenticated, IsProviderEnrollmentUser]
+    parser_classes = [MultiPartParser, FormParser]
+
+    def get_queryset(self):
+        return ProviderDocument.objects.filter(provider=self.request.user)
+
+    def perform_create(self, serializer):
+        if self.request.user.is_superuser:
+            raise PermissionDenied('Administrator accounts do not submit provider verification documents.')
+        upload = self.request.FILES.get('file')
+        if not upload:
+            raise serializers.ValidationError({'file': 'Choose a document file to upload.'})
+        document = serializer.save(
+            provider=self.request.user,
+            original_filename=get_valid_filename(upload.name.replace('\\', '/').split('/')[-1])[:255] or 'provider-document',
+            status=ProviderDocument.PENDING,
+        )
+        profile = self.request.user.account_profile
+        profile.verification_status = AccountProfile.VERIFICATION_PENDING
+        profile.save(update_fields=['verification_status'])
+        refresh_provider_verification_status(self.request.user.pk)
+
+
+class ProviderDocumentFileView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, document_id):
+        document = ProviderDocument.objects.filter(pk=document_id).first()
+        if not document:
+            raise Http404
+        if not request.user.is_superuser and document.provider_id != request.user.pk:
+            raise Http404
+        try:
+            file_handle = document.file.open('rb')
+        except (FileNotFoundError, OSError):
+            raise Http404
+        content_types = {
+            '.pdf': 'application/pdf',
+            '.jpg': 'image/jpeg',
+            '.jpeg': 'image/jpeg',
+            '.png': 'image/png',
+        }
+        from pathlib import Path
+        response = FileResponse(
+            file_handle,
+            as_attachment=True,
+            filename=document.original_filename,
+            content_type=content_types.get(Path(document.file.name).suffix.lower(), 'application/octet-stream'),
+        )
+        response['X-Content-Type-Options'] = 'nosniff'
+        return response
 
 
 class SignInView(APIView):
@@ -437,6 +502,7 @@ class AppointmentViewSet(viewsets.ModelViewSet):
                 is_active=True,
                 account_profile__role=AccountProfile.PROVIDER,
                 account_profile__is_approved=True,
+                account_profile__verification_status=AccountProfile.VERIFICATION_APPROVED,
             )
             if appointment.provider_id:
                 providers = providers.filter(pk=appointment.provider_id)
@@ -503,7 +569,7 @@ class NotificationPagination(PageNumberPagination):
 class NotificationViewSet(viewsets.ReadOnlyModelViewSet):
     serializer_class = NotificationSerializer
     pagination_class = NotificationPagination
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsClinicAccount]
 
     def get_queryset(self):
         return Notification.objects.filter(user=self.request.user)
@@ -547,4 +613,5 @@ class ProfileUpdateView(APIView):
             'email': user.email,
             'first_name': user.first_name,
             'last_name': user.last_name,
+            'verification_status': getattr(getattr(user, 'account_profile', None), 'verification_status', None),
         })

@@ -134,18 +134,24 @@ export function AppointmentList({ role, patientId, onRequestAppointment }: Appoi
               <table className="patient-table">
                 <thead>
                   <tr>
-                    <th scope="col">Patient</th>
+                    {isProviderRole && <th scope="col">Patient</th>}
+                    {isPatientRole && <th scope="col">Provider</th>}
                     <th scope="col">Date & Time</th>
                     <th scope="col">Purpose</th>
                     <th scope="col">Status</th>
-                    {isProviderRole && <th scope="col">Provider</th>}
                     <th scope="col"><span className="sr-only">Actions</span></th>
                   </tr>
                 </thead>
                 <tbody>
                   {appointments.map((appt) => (
                     <tr key={appt.id}>
-                      <td className="patient-name">{appt.patient_name}</td>
+                      {isProviderRole && <td className="patient-name">{appt.patient_name}</td>}
+                      {isPatientRole && (
+                        <td>
+                          <strong>{appt.provider_name || 'Provider to be assigned'}</strong>
+                          {appt.provider_specialty && <span className="appointment-provider-specialty">{appt.provider_specialty}</span>}
+                        </td>
+                      )}
                       <td>{formatDateTime(appt.appointment_date)}</td>
                       <td style={{ maxWidth: '300px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{appt.purpose || '—'}</td>
                       <td>
@@ -153,7 +159,6 @@ export function AppointmentList({ role, patientId, onRequestAppointment }: Appoi
                           {statusLabels[appt.status]}
                         </span>
                       </td>
-                      {isProviderRole && <td>{appt.provider_name || '—'}</td>}
                       <td>
                         <div className="row-actions">
                           {isProviderRole && (

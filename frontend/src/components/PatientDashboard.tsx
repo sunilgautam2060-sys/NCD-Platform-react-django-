@@ -1,8 +1,17 @@
 import { useEffect, useState } from 'react';
 import { getPatient, getScreenings, getAppointments } from '../services/api';
 import type { Patient, Screening, Appointment } from '../services/api';
+import { DashboardSectionManager, HideDashboardSectionButton, useDashboardPanels } from './DashboardSections';
+
+const patientDashboardPanels = [
+  { id: 'appointments', label: 'appointment overview' },
+  { id: 'followups', label: 'follow-ups' },
+  { id: 'screenings', label: 'screening history' },
+];
 
 export function PatientDashboard({ patientId, onRequestAppointment }: { patientId: number; onRequestAppointment: () => void }) {
+  const { hiddenPanelIds, setPanelVisible, resetPanels } = useDashboardPanels(`ncd.dashboard.patient.${patientId}`, patientDashboardPanels);
+  const isPanelVisible = (id: string) => !hiddenPanelIds.includes(id);
   const [patient, setPatient] = useState<Patient | null>(null);
   const [screenings, setScreenings] = useState<Screening[]>([]);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
@@ -96,9 +105,9 @@ export function PatientDashboard({ patientId, onRequestAppointment }: { patientI
     return groups;
   };
 
-  if (loading) return <div className="state-loading" role="status">Loading dashboard...</div>;
-  if (error && !patient) return <div className="state-message state-error" role="alert">Error: {error}</div>;
-  if (!patient) return <div className="state-message state-empty" style={{ padding: '3rem', textAlign: 'center' }}>Patient record not found</div>;
+  if (loading) return <div className="state-loading dashboard-loading" role="status" aria-live="polite">Loading your dashboard…</div>;
+  if (error && !patient) return <div className="state-message state-error" role="alert"><p>We couldn’t load your dashboard. {error}</p><button className="secondary-button" type="button" onClick={loadData}>Try again</button></div>;
+  if (!patient) return <div className="state-message state-empty">Patient record not found</div>;
 
   const upcomingAppt = appointments
     .filter(a => ['requested', 'confirmed'].includes(a.status) && new Date(a.appointment_date) >= new Date())
@@ -110,82 +119,99 @@ export function PatientDashboard({ patientId, onRequestAppointment }: { patientI
 
   const pendingFollowUps = screenings.filter(s => s.follow_up_required && !s.follow_up_completed);
   const followUpGroups = groupFollowUps(pendingFollowUps);
+  const followUpTotal = screenings.filter(s => s.follow_up_required).length;
+  const completedFollowUps = screenings.filter(s => s.follow_up_required && s.follow_up_completed).length;
+  const followUpProgress = followUpTotal ? Math.round((completedFollowUps / followUpTotal) * 100) : 0;
 
   return (
-    <div style={{ maxWidth: '1100px', margin: '0 auto' }}>
-      <div className="detail-card" style={{ marginBottom: '2rem' }}>
-        <h1 style={{ margin: '0 0 0.75rem', fontSize: 'var(--font-size-3xl)', fontWeight: 'var(--font-weight-bold)' }}>Welcome, {patient.name}</h1>
-        <div style={{ display: 'flex', gap: '2rem', flexWrap: 'wrap', color: 'var(--color-ink-muted)', fontSize: 'var(--font-size-base)' }}>
-          <span>DOB: {formatDate(patient.date_of_birth)}</span>
-          <span>Sex: {patient.sex}</span>
-          {patient.contact && <span>Contact: {patient.contact}</span>}
+    <main className="dashboard-shell patient-dashboard">
+      <header className="dashboard-hero patient-dashboard-hero">
+        <div>
+          <p className="dashboard-eyebrow">Patient overview</p>
+          <h1>Welcome, {patient.name}</h1>
+          <p className="dashboard-hero-copy">Your appointments, follow-ups, and screening history in one place.</p>
+          <div className="patient-profile-meta" aria-label="Patient profile details">
+            <span><strong>Date of birth</strong>{formatDate(patient.date_of_birth)}</span>
+            <span><strong>Sex</strong>{patient.sex}</span>
+            {patient.contact && <span><strong>Contact</strong>{patient.contact}</span>}
+          </div>
         </div>
-      </div>
+        <button className="primary-button dashboard-main-action" type="button" onClick={onRequestAppointment}>Request an appointment</button>
+      </header>
 
-      <div className="dashboard-grid">
-        <div className="patient-panel" style={{ padding: '1.5rem' }}>
-          <h2 className="toolbar-title" style={{ marginBottom: '1rem' }}>Next Appointment</h2>
+      <DashboardSectionManager panels={patientDashboardPanels} hiddenPanelIds={hiddenPanelIds} onSetVisible={setPanelVisible} onReset={resetPanels} />
+
+      {error && <div className="state-message state-error dashboard-inline-error" role="alert">Some dashboard information could not be refreshed: {error}</div>}
+
+      {isPanelVisible('appointments') && <section className="patient-appointment-grid" aria-label="Appointment overview">
+        <article className={`dashboard-card patient-next-appointment${upcomingAppt ? ' is-featured' : ''}`}>
+          <div className="dashboard-card-heading">
+            <div><p className="dashboard-eyebrow">Coming up</p><h2>Next appointment</h2></div>
+            {upcomingAppt && <span className={`status-badge ${upcomingAppt.status}`}>{upcomingAppt.status}</span>}
+          </div>
           {upcomingAppt ? (
-            <div className="appointment-card">
-              <div className="appointment-card-header">
-                <h3 className="appointment-card-title">{upcomingAppt.purpose || 'Appointment'}</h3>
-                <span className={`status-badge ${upcomingAppt.status}`}>{upcomingAppt.status}</span>
+            <>
+              <p className="patient-appointment-date">{formatDateTime(upcomingAppt.appointment_date)}</p>
+              <div className="provider-preview">
+                <span className="provider-avatar" aria-hidden="true">{(upcomingAppt.provider_name || 'P').trim().charAt(0).toUpperCase()}</span>
+                <div className="provider-preview-copy">
+                  <strong>{upcomingAppt.provider_name || 'Provider to be assigned'}</strong>
+                  {upcomingAppt.provider_specialty && <span className="specialty-badge">{upcomingAppt.provider_specialty}</span>}
+                </div>
               </div>
-              <div className="appointment-card-meta">
-                <div><strong>Date & Time:</strong> {formatDateTime(upcomingAppt.appointment_date)}</div>
-                <div><strong>Provider:</strong> {upcomingAppt.provider_name || 'To be assigned'}{upcomingAppt.provider_specialty ? ` · ${upcomingAppt.provider_specialty}` : ''}</div>
-                <div><strong>Status:</strong> <span style={{ textTransform: 'capitalize' }}>{upcomingAppt.status}</span></div>
-                <div><strong>Purpose:</strong> {upcomingAppt.purpose || 'Not specified'}</div>
-              </div>
-            </div>
+              <dl className="dashboard-detail-list">
+                <div><dt>Purpose</dt><dd>{upcomingAppt.purpose || 'Not specified'}</dd></div>
+              </dl>
+            </>
           ) : (
-            <div className="state-empty" style={{ padding: '1rem' }}>
-              <p>No upcoming appointments.</p>
-              <button className="primary-button" type="button" onClick={onRequestAppointment}>Request one now</button>
-            </div>
+            <div className="dashboard-empty-inline"><p>No upcoming appointments yet.</p><span>When you request one, its details will appear here.</span></div>
           )}
-        </div>
+          {!upcomingAppt && <button className="secondary-button" type="button" onClick={onRequestAppointment}>Request an appointment</button>}
+        </article>
 
-        <div className="patient-panel" style={{ padding: '1.5rem' }}>
-          <h2 className="toolbar-title" style={{ marginBottom: '1rem' }}>Recent Appointment</h2>
+        <article className="dashboard-card">
+          <div className="dashboard-card-heading">
+            <div><p className="dashboard-eyebrow">Most recent</p><h2>Recent appointment</h2></div>
+            {recentAppt && <span className={`status-badge ${recentAppt.status}`}>{recentAppt.status}</span>}
+          </div>
           {recentAppt ? (
-            <div className="appointment-card">
-              <div className="appointment-card-header">
-                <h3 className="appointment-card-title">{recentAppt.purpose || 'Appointment'}</h3>
-                <span className={`status-badge ${recentAppt.status}`}>{recentAppt.status}</span>
+            <>
+              <p className="patient-appointment-date">{formatDateTime(recentAppt.appointment_date)}</p>
+              <div className="provider-preview">
+                <span className="provider-avatar provider-avatar-muted" aria-hidden="true">{(recentAppt.provider_name || 'P').trim().charAt(0).toUpperCase()}</span>
+                <div className="provider-preview-copy">
+                  <strong>{recentAppt.provider_name || 'Provider not listed'}</strong>
+                  {recentAppt.provider_specialty && <span className="specialty-badge">{recentAppt.provider_specialty}</span>}
+                </div>
               </div>
-              <div className="appointment-card-meta">
-                <div><strong>Date & Time:</strong> {formatDateTime(recentAppt.appointment_date)}</div>
-                <div><strong>Provider:</strong> {recentAppt.provider_name || 'Not listed'}{recentAppt.provider_specialty ? ` · ${recentAppt.provider_specialty}` : ''}</div>
-                <div><strong>Status:</strong> <span style={{ textTransform: 'capitalize' }}>{recentAppt.status}</span></div>
-                <div><strong>Purpose:</strong> {recentAppt.purpose || 'Not specified'}</div>
-              </div>
-            </div>
-          ) : (
-            <div className="state-empty" style={{ padding: '1rem' }}>
-              <p>No recent appointments.</p>
-            </div>
-          )}
-        </div>
-      </div>
+              <dl className="dashboard-detail-list"><div><dt>Purpose</dt><dd>{recentAppt.purpose || 'Not specified'}</dd></div></dl>
+            </>
+          ) : <div className="dashboard-empty-inline"><p>No recent appointments.</p><span>Past appointment details will appear here.</span></div>}
+        </article>
+        <HideDashboardSectionButton label="appointment overview" onClick={() => setPanelVisible('appointments', false)} />
+      </section>}
 
-      <section className="dashboard-section">
+      {isPanelVisible('followups') && <section className="dashboard-section dashboard-card dashboard-section-card" aria-labelledby="patient-followups-title">
         <div className="dashboard-section-header">
-          <h2 className="dashboard-section-title">Pending Follow-ups</h2>
+          <div><p className="dashboard-eyebrow">Care plan tracking</p><h2 id="patient-followups-title" className="dashboard-section-title">Your follow-ups</h2></div>
           <span className="dashboard-section-count">{pendingFollowUps.length} item{pendingFollowUps.length !== 1 ? 's' : ''}</span>
+        </div>
+        <div className="followup-progress-wrap">
+          <div className="followup-progress-label"><span>Completed follow-ups</span><strong>{completedFollowUps} of {followUpTotal}</strong></div>
+          <div className="followup-progress-track" role="progressbar" aria-label="Completed follow-ups" aria-valuemin={0} aria-valuemax={followUpTotal || 1} aria-valuenow={completedFollowUps}>
+            <span style={{ width: `${followUpProgress}%` }} />
+          </div>
         </div>
         
         {pendingFollowUps.length === 0 ? (
-          <div className="state-empty" style={{ padding: '2rem' }}>
-            <p>You have no pending follow-up items.</p>
-          </div>
+          <div className="dashboard-empty-inline"><p>You have no pending follow-up items.</p><span>New follow-ups recorded for you will appear here.</span></div>
         ) : (
           <>
             {followUpGroups.overdue.length > 0 && (
               <div className="follow-up-group">
                 <div className="follow-up-group-label overdue">Overdue ({followUpGroups.overdue.length})</div>
                 {followUpGroups.overdue.map(s => (
-                  <div key={s.id} className="follow-up-item">
+                  <article key={s.id} className="follow-up-item dashboard-followup-item">
                     <div className="follow-up-item-info">
                       <div className="follow-up-item-type">{screeningTypeLabels[s.screening_type] || s.screening_type}</div>
                       <div className="follow-up-item-date">Due: {s.follow_up_date ? formatDate(s.follow_up_date) : 'TBD'}</div>
@@ -194,7 +220,7 @@ export function PatientDashboard({ patientId, onRequestAppointment }: { patientI
                     <div className="follow-up-item-actions">
                       <span className="status-badge overdue">Overdue</span>
                     </div>
-                  </div>
+                  </article>
                 ))}
               </div>
             )}
@@ -203,7 +229,7 @@ export function PatientDashboard({ patientId, onRequestAppointment }: { patientI
               <div className="follow-up-group">
                 <div className="follow-up-group-label due-today">Due Today ({followUpGroups['due-today'].length})</div>
                 {followUpGroups['due-today'].map(s => (
-                  <div key={s.id} className="follow-up-item">
+                  <article key={s.id} className="follow-up-item dashboard-followup-item">
                     <div className="follow-up-item-info">
                       <div className="follow-up-item-type">{screeningTypeLabels[s.screening_type] || s.screening_type}</div>
                       <div className="follow-up-item-date">Due: {s.follow_up_date ? formatDate(s.follow_up_date) : 'TBD'}</div>
@@ -212,7 +238,7 @@ export function PatientDashboard({ patientId, onRequestAppointment }: { patientI
                     <div className="follow-up-item-actions">
                       <span className="status-badge due-today">Due Today</span>
                     </div>
-                  </div>
+                  </article>
                 ))}
               </div>
             )}
@@ -221,7 +247,7 @@ export function PatientDashboard({ patientId, onRequestAppointment }: { patientI
               <div className="follow-up-group">
                 <div className="follow-up-group-label upcoming">Upcoming ({followUpGroups.upcoming.length})</div>
                 {followUpGroups.upcoming.map(s => (
-                  <div key={s.id} className="follow-up-item">
+                  <article key={s.id} className="follow-up-item dashboard-followup-item">
                     <div className="follow-up-item-info">
                       <div className="follow-up-item-type">{screeningTypeLabels[s.screening_type] || s.screening_type}</div>
                       <div className="follow-up-item-date">Due: {s.follow_up_date ? formatDate(s.follow_up_date) : 'TBD'}</div>
@@ -230,63 +256,45 @@ export function PatientDashboard({ patientId, onRequestAppointment }: { patientI
                     <div className="follow-up-item-actions">
                       <span className="status-badge upcoming">Upcoming</span>
                     </div>
-                  </div>
+                  </article>
                 ))}
               </div>
             )}
           </>
         )}
-      </section>
+        <HideDashboardSectionButton label="follow-ups" onClick={() => setPanelVisible('followups', false)} />
+      </section>}
 
-      <div className="patient-panel">
-        <div className="patient-toolbar">
-          <div>
-            <h2 className="toolbar-title">Your Screening History</h2>
-            <p className="toolbar-hint">{screenings.length} record{screenings.length !== 1 ? 's' : ''}</p>
-          </div>
+      {isPanelVisible('screenings') && <section className="dashboard-card dashboard-section-card" aria-labelledby="screening-history-title">
+        <div className="dashboard-section-header">
+          <div><p className="dashboard-eyebrow">Recorded observations</p><h2 id="screening-history-title" className="dashboard-section-title">Screening history</h2></div>
+          <span className="dashboard-section-count">{screenings.length} record{screenings.length !== 1 ? 's' : ''}</span>
         </div>
 
         {screenings.length === 0 ? (
-          <div className="state-empty" style={{ margin: '0', padding: '3rem 2rem' }}>
-            <strong>No screening records yet</strong>
-          </div>
+          <div className="dashboard-empty-inline"><p>No screening records yet.</p><span>Records will appear here after they are added to your account.</span></div>
         ) : (
-          <div className="table-scroll">
-            <table className="patient-table">
-              <thead>
-                <tr>
-                  <th>Date</th>
-                  <th>Type</th>
-                  <th>Follow-up</th>
-                </tr>
-              </thead>
-              <tbody>
-                {screenings.map((screening) => {
-                  const fuStatus = getFollowUpStatus(screening);
-                  return (
-                    <tr key={screening.id} className="screening-table-row">
-                      <td>{formatDate(screening.screening_date)}</td>
-                      <td>{screeningTypeLabels[screening.screening_type] || screening.screening_type}</td>
-                      <td>
-                        <div className="follow-up-cell">
-                          <span className={getFollowUpStatusClass(fuStatus)}>
-                            {getFollowUpStatusLabel(fuStatus)}
-                          </span>
-                          {screening.follow_up_required && !screening.follow_up_completed && screening.follow_up_date && (
-                            <span style={{ fontSize: 'var(--font-size-xs)', color: 'var(--color-ink-muted)' }}>
-                              ({formatDate(screening.follow_up_date)})
-                            </span>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+          <div className="screening-history-grid">
+            {screenings.map((screening) => {
+              const fuStatus = getFollowUpStatus(screening);
+              return (
+                <article key={screening.id} className="screening-history-card">
+                  <div className="screening-history-heading">
+                    <div><h3>{screeningTypeLabels[screening.screening_type] || screening.screening_type}</h3><time dateTime={screening.screening_date}>{formatDate(screening.screening_date)}</time></div>
+                    <span className={getFollowUpStatusClass(fuStatus)}>{getFollowUpStatusLabel(fuStatus)}</span>
+                  </div>
+                  {screening.follow_up_required && screening.follow_up_date && <p className="screening-followup-date">Follow-up date: {formatDate(screening.follow_up_date)}</p>}
+                  <details className="screening-values-disclosure">
+                    <summary>View recorded values</summary>
+                    <pre>{JSON.stringify(screening.values, null, 2)}</pre>
+                  </details>
+                </article>
+              );
+            })}
           </div>
         )}
-      </div>
-    </div>
+        <HideDashboardSectionButton label="screening history" onClick={() => setPanelVisible('screenings', false)} />
+      </section>}
+    </main>
   );
 }

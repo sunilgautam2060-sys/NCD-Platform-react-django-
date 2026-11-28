@@ -79,11 +79,34 @@ Health check: `http://localhost:8000/api/health/`
 ```bash
 cd frontend
 npm install
-cp .env.example .env
 npm run dev
 ```
 
-Vite normally starts at `http://127.0.0.1:5173/`; if that port is occupied it selects another available port. Local debug CORS allows loopback development origins on alternate ports.
+Vite normally starts at `http://127.0.0.1:5173/`. The browser calls the same-origin `/api` path, and Vite forwards API, Django admin, and Django static-file requests to the backend. The default backend target is `http://127.0.0.1:8000`, for running both services on one computer.
+
+For the two-laptop private-Wi-Fi demo, set `NCD_BACKEND_URL` in the same PowerShell window before starting Vite, using the backend laptop's private Wi-Fi address:
+
+```powershell
+$env:NCD_BACKEND_URL = "http://192.168.1.25:8000"
+npm run dev
+```
+
+The address above is an example; replace it with the backend laptop's actual private IP after the instructor helps configure Django and Windows Firewall. The firewall's allowed remote address is the **friend laptop's** private IP, which is a different address. PostgreSQL stays on the backend laptop and must not accept Wi-Fi connections. The development proxy avoids a browser cross-origin API call; it does not open the firewall or make Django reachable by itself.
+
+Vite settings are in `frontend/vite.config.js`. It defines the development proxy, root URL path (`/`), and production output folder (`dist`). Run `npm run build` to create frontend files in `frontend/dist`. The Vite proxy applies only during development; production hosting must route `/api` to Django separately. The config does not upload or deploy the app, backend, or database. If the site is hosted below a URL subpath, update Vite's `base` setting before building.
+
+### 5. Repeatable Frontend Browser Checks
+
+The frontend smoke checks run locally in a headless Chromium browser. They mock API replies with fictional data, so they do not require PostgreSQL, real accounts, or `.env` values.
+
+```powershell
+cd frontend
+npm install
+npm run test:e2e:install  # one-time browser download
+npm run test:e2e
+```
+
+The runner starts its own Vite server at `http://127.0.0.1:4173/`, separate from the normal development server port. The checks cover landing-page overflow at desktop/tablet/mobile widths, dashboard contents and hide/restore controls, header layout, saved theme switching, patient sign-in navigation, specialist selection into appointment booking, and upload declaration behavior. Screenshots and traces are kept in ignored `frontend/test-results/` only when a test fails.
 
 ## Patient Records
 
@@ -111,13 +134,9 @@ Copy `backend/.env.example` to `backend/.env` and update with your local Postgre
 | `DJANGO_SECURE_SSL_REDIRECT` | Redirect HTTP to HTTPS | Defaults to enabled when debug is off |
 | `DJANGO_SECURE_HSTS_SECONDS` | HSTS lifetime in seconds | Configure only after HTTPS is verified end-to-end |
 
-### Frontend Environment Variables (`.env`)
+### Frontend Development Proxy
 
-Copy `frontend/.env.example` to `frontend/.env`:
-
-| Variable | Description | Default |
-|----------|-------------|---------|
-| `VITE_API_BASE_URL` | Backend API base URL | `http://localhost:8000/api` |
+The frontend does not need a `.env` file for its API address. Set `NCD_BACKEND_URL` in the terminal that starts Vite; the proxy target is read by `vite.config.js` and is not added to the browser bundle. Never put backend credentials or database settings in frontend configuration.
 
 ## Project Structure
 
@@ -137,7 +156,6 @@ NCD-Platform/
 │   │   └── main.tsx
 │   ├── index.html
 │   ├── package.json
-│   ├── .env.example
 │   └── .gitignore
 ├── docs/
 │   ├── PROJECT_GUIDE.md

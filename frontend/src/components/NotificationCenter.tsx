@@ -1,7 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { getNotifications, markNotificationRead } from '../services/api';
 import type { Notification, PaginatedNotifications } from '../services/api';
-import { API_BASE_URL } from '../services/api';
 
 const NOTIFICATION_ICONS: Record<string, string> = {
   appointment_request: '📅',
@@ -193,7 +192,7 @@ export function NotificationCenter() {
                   {notification.type === 'provider_enrollment' && (
                     <a
                       className="notification-admin-link"
-                      href={new URL('/admin/core/accountprofile/?role__exact=provider&is_approved__exact=0', API_BASE_URL).toString()}
+                      href={new URL('/admin/core/accountprofile/?role__exact=provider&is_approved__exact=0', window.location.origin).toString()}
                       target="_blank"
                       rel="noreferrer"
                       onClick={(event) => {

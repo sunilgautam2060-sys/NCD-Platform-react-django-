@@ -3,9 +3,10 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.db import transaction
 from django.db.models import Q
+from django.utils import timezone
 from uuid import uuid4
 from rest_framework import serializers
-from .models import AccountProfile, Patient, Screening, Appointment, Notification
+from .models import AccountProfile, Patient, Screening, Appointment, Notification, ProviderDocument
 from .permissions import account_role
 
 User = get_user_model()
@@ -221,7 +222,13 @@ class ProviderRegistrationSerializer(serializers.Serializer):
             password=password,
             **validated_data,
         )
-        AccountProfile.objects.create(user=user, role=AccountProfile.PROVIDER, specialty=specialty, is_approved=False)
+        AccountProfile.objects.create(
+            user=user,
+            role=AccountProfile.PROVIDER,
+            specialty=specialty,
+            is_approved=False,
+            verification_status=AccountProfile.VERIFICATION_PENDING,
+        )
         return user
 
 
@@ -288,6 +295,7 @@ class AppointmentSerializer(serializers.ModelSerializer):
             is_active=True,
             account_profile__role=AccountProfile.PROVIDER,
             account_profile__is_approved=True,
+            account_profile__verification_status=AccountProfile.VERIFICATION_APPROVED,
         ),
         required=False,
         allow_null=True,
@@ -380,10 +388,11 @@ class ProfileUpdateSerializer(serializers.ModelSerializer):
     first_name = serializers.CharField(max_length=150, required=False, allow_blank=True, default='')
     last_name = serializers.CharField(max_length=150, required=False, allow_blank=True, default='')
     specialty = serializers.CharField(source='account_profile.specialty', max_length=120, required=False, allow_blank=True)
+    verification_status = serializers.CharField(source='account_profile.verification_status', read_only=True)
 
     class Meta:
         model = User
-        fields = ['email', 'first_name', 'last_name', 'specialty']
+        fields = ['email', 'first_name', 'last_name', 'specialty', 'verification_status']
 
     def validate_email(self, value):
         email = value.strip().lower()
@@ -421,3 +430,40 @@ class ProfileUpdateSerializer(serializers.ModelSerializer):
             profile.specialty = profile_data['specialty']
             profile.save(update_fields=['specialty'])
         return instance
+
+
+class ProviderDocumentSerializer(serializers.ModelSerializer):
+    file = serializers.FileField(write_only=True)
+    attestation = serializers.BooleanField(write_only=True, required=True)
+
+    class Meta:
+        model = ProviderDocument
+        fields = [
+            'id', 'document_type', 'specialty', 'file', 'original_filename',
+            'status', 'review_notes', 'uploaded_at', 'reviewed_at', 'attested_at', 'attestation',
+        ]
+        read_only_fields = [
+            'id', 'original_filename', 'status', 'review_notes', 'uploaded_at', 'reviewed_at', 'attested_at',
+        ]
+
+    def validate_attestation(self, value):
+        if value is not True:
+            raise serializers.ValidationError('Confirm the document declaration before submitting.')
+        return value
+
+    def create(self, validated_data):
+        validated_data.pop('attestation', None)
+        validated_data['attested_at'] = timezone.now()
+        return super().create(validated_data)
+
+    def validate_file(self, value):
+        from .models import validate_provider_document_file
+        from django.core.exceptions import ValidationError as DjangoValidationError
+        try:
+            validate_provider_document_file(value)
+        except DjangoValidationError as error:
+            raise serializers.ValidationError(error.messages)
+        return value
+
+    def validate_specialty(self, value):
+        return value.strip()

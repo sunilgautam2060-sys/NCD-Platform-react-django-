@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react';
 import { getProfile, updateProfile, changePassword, getAccount } from '../services/api';
 import { useTheme } from '../context/ThemeContext';
+import { ProviderVerificationPanel } from './ProviderVerificationPanel';
 
-export function Settings() {
+export function Settings({ onVerificationStatusChange }: { onVerificationStatusChange?: (status: 'pending' | 'approved' | 'rejected') => void }) {
   const { theme, setTheme } = useTheme();
   const [activeTab, setActiveTab] = useState<'profile' | 'security' | 'appearance'>('profile');
   const [profileLoading, setProfileLoading] = useState(true);
@@ -10,6 +11,7 @@ export function Settings() {
   const [profileSuccess, setProfileSuccess] = useState<string | null>(null);
   const [profileForm, setProfileForm] = useState({ email: '', first_name: '', last_name: '', specialty: '' });
   const isProvider = getAccount()?.role === 'provider';
+  const canSubmitVerificationDocuments = isProvider && !getAccount()?.is_admin;
   
   // Security state
   const [passwordForm, setPasswordForm] = useState({ current_password: '', new_password: '', confirm_password: '' });
@@ -191,6 +193,7 @@ export function Settings() {
               </button>
             </div>
           </form>
+          {canSubmitVerificationDocuments && <ProviderVerificationPanel onVerificationStatusChange={onVerificationStatusChange} />}
         </div>
 
         {/* Security Tab */}

@@ -102,6 +102,10 @@ USE_TZ = True
 
 STATIC_URL = 'static/'
 
+# Uploaded provider verification documents stay in local storage and are served
+# only through authenticated API/admin views; do not add a public media route.
+MEDIA_ROOT = BASE_DIR / 'media'
+
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 default_cors_origins = 'http://localhost:5173,http://127.0.0.1:5173' if DEBUG else ''

@@ -8,6 +8,8 @@ from .views import (
     PatientRegistrationView,
     PatientViewSet,
     ProviderListView,
+    ProviderDocumentListCreateView,
+    ProviderDocumentFileView,
     ProfileUpdateView,
     ProviderRegistrationView,
     ScreeningViewSet,
@@ -35,6 +37,8 @@ urlpatterns = [
     path('auth/password/', ChangePasswordView.as_view(), name='change-password'),
     path('auth/profile/', ProfileUpdateView.as_view(), name='profile-update'),
     path('providers/', ProviderListView.as_view(), name='provider-list'),
+    path('provider-documents/', ProviderDocumentListCreateView.as_view(), name='provider-document-list-create'),
+    path('provider-documents/<int:document_id>/file/', ProviderDocumentFileView.as_view(), name='provider-document-file'),
     path('', include(router.urls)),
     path('patients/<int:patient_pk>/', include(screening_router.urls)),
 ]

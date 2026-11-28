@@ -3,7 +3,7 @@ import type { FormEvent } from 'react';
 import { createAppointment, getProviders } from '../services/api';
 import type { AppointmentCreate, ProviderOption } from '../services/api';
 
-export function AppointmentRequest({ onSuccess }: { onSuccess?: () => void }) {
+export function AppointmentRequest({ onSuccess, initialProviderId = null }: { onSuccess?: () => void; initialProviderId?: number | null }) {
   const [formData, setFormData] = useState<AppointmentCreate>({
     appointment_date: '',
     purpose: '',
@@ -21,6 +21,11 @@ export function AppointmentRequest({ onSuccess }: { onSuccess?: () => void }) {
       setProvidersError(err instanceof Error ? err.message : 'Unable to load clinic providers.');
     });
   }, []);
+
+  useEffect(() => {
+    if (initialProviderId === null || !providers.some((provider) => provider.id === initialProviderId)) return;
+    setFormData((current) => ({ ...current, provider: initialProviderId }));
+  }, [initialProviderId, providers]);
 
   const validate = (): boolean => {
     const newErrors: Partial<Record<keyof AppointmentCreate, string>> = {};
@@ -126,6 +131,9 @@ export function AppointmentRequest({ onSuccess }: { onSuccess?: () => void }) {
             ))}
           </select>
           <span className="form-hint">Each request goes to the selected provider. You may request appointments with multiple specialists.</span>
+          {initialProviderId !== null && providers.some((provider) => provider.id === initialProviderId) && (
+            <span className="form-hint" role="status">Selected specialist: {providers.find((provider) => provider.id === initialProviderId)?.specialty || 'Specialty not listed'}. Confirm or change the provider before submitting.</span>
+          )}
           {providersError ? (
             <span className="form-hint" role="status">{providersError} You can still request without a preference.</span>
           ) : providers.length === 0 ? (

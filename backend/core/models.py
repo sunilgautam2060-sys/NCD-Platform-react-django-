@@ -1,5 +1,33 @@
 from django.db import models
 from django.conf import settings
+from django.core.exceptions import ValidationError
+from pathlib import Path
+from uuid import uuid4
+
+
+MAX_PROVIDER_DOCUMENT_SIZE = 10 * 1024 * 1024
+
+
+def validate_provider_document_file(upload):
+    if upload.size > MAX_PROVIDER_DOCUMENT_SIZE:
+        raise ValidationError('Document file must be 10 MB or smaller.')
+
+    extension = Path(upload.name).suffix.lower()
+    if extension not in {'.pdf', '.jpg', '.jpeg', '.png'}:
+        raise ValidationError('Upload a PDF, JPG, or PNG document.')
+
+    header = upload.read(8)
+    upload.seek(0)
+    is_pdf = extension == '.pdf' and header.startswith(b'%PDF-')
+    is_jpeg = extension in {'.jpg', '.jpeg'} and header.startswith(b'\xff\xd8\xff')
+    is_png = extension == '.png' and header.startswith(b'\x89PNG\r\n\x1a\n')
+    if not (is_pdf or is_jpeg or is_png):
+        raise ValidationError('The file contents do not match a supported PDF, JPG, or PNG type.')
+
+
+def provider_document_upload_path(instance, filename):
+    extension = Path(filename).suffix.lower()
+    return f'provider-documents/{instance.provider_id}/{uuid4().hex}{extension}'
 
 
 class Patient(models.Model):
@@ -50,6 +78,14 @@ class Screening(models.Model):
 class AccountProfile(models.Model):
     PATIENT = 'patient'
     PROVIDER = 'provider'
+    VERIFICATION_PENDING = 'pending'
+    VERIFICATION_APPROVED = 'approved'
+    VERIFICATION_REJECTED = 'rejected'
+    VERIFICATION_STATUS_CHOICES = [
+        (VERIFICATION_PENDING, 'Pending'),
+        (VERIFICATION_APPROVED, 'Approved'),
+        (VERIFICATION_REJECTED, 'Rejected'),
+    ]
     ROLE_CHOICES = [
         (PATIENT, 'Patient'),
         (PROVIDER, 'Provider'),
@@ -58,6 +94,11 @@ class AccountProfile(models.Model):
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='account_profile')
     role = models.CharField(max_length=20, choices=ROLE_CHOICES)
     is_approved = models.BooleanField(default=False)
+    verification_status = models.CharField(
+        max_length=20,
+        choices=VERIFICATION_STATUS_CHOICES,
+        default=VERIFICATION_PENDING,
+    )
     specialty = models.CharField(max_length=120, blank=True, default='')
     patient = models.OneToOneField(
         Patient,
@@ -73,6 +114,80 @@ class AccountProfile(models.Model):
 
     def __str__(self):
         return f'{self.user.get_username()} ({self.role})'
+
+
+class ProviderDocument(models.Model):
+    LICENSE = 'license'
+    CERTIFICATION = 'certification'
+    DIPLOMA = 'diploma'
+    SPECIALTY_PROOF = 'specialty_proof'
+    DOCUMENT_TYPE_CHOICES = [
+        (LICENSE, 'License'),
+        (CERTIFICATION, 'Certification'),
+        (DIPLOMA, 'Diploma'),
+        (SPECIALTY_PROOF, 'Specialty proof'),
+    ]
+    PENDING = 'pending'
+    APPROVED = 'approved'
+    REJECTED = 'rejected'
+    STATUS_CHOICES = [
+        (PENDING, 'Pending'),
+        (APPROVED, 'Approved'),
+        (REJECTED, 'Rejected'),
+    ]
+
+    provider = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='provider_documents',
+    )
+    document_type = models.CharField(max_length=30, choices=DOCUMENT_TYPE_CHOICES)
+    specialty = models.CharField(max_length=120, blank=True, default='')
+    file = models.FileField(upload_to=provider_document_upload_path, validators=[validate_provider_document_file])
+    original_filename = models.CharField(max_length=255)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=PENDING)
+    review_notes = models.TextField(blank=True, default='')
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+    attested_at = models.DateTimeField(null=True, blank=True)
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        related_name='reviewed_provider_documents',
+        null=True,
+        blank=True,
+    )
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['-uploaded_at', '-pk']
+
+    def __str__(self):
+        return f'{self.provider.email} — {self.get_document_type_display()}'
+
+
+def refresh_provider_verification_status(provider_id):
+    profile = AccountProfile.objects.filter(
+        user_id=provider_id,
+        role=AccountProfile.PROVIDER,
+    ).first()
+    if not profile:
+        return
+
+    latest_by_type = {}
+    documents = ProviderDocument.objects.filter(provider_id=provider_id).order_by('-uploaded_at', '-pk')
+    for document in documents:
+        latest_by_type.setdefault(document.document_type, document)
+
+    if not latest_by_type or any(document.status == ProviderDocument.PENDING for document in latest_by_type.values()):
+        next_status = AccountProfile.VERIFICATION_PENDING
+    elif any(document.status == ProviderDocument.REJECTED for document in latest_by_type.values()):
+        next_status = AccountProfile.VERIFICATION_REJECTED
+    else:
+        next_status = AccountProfile.VERIFICATION_APPROVED
+
+    if profile.verification_status != next_status:
+        profile.verification_status = next_status
+        profile.save(update_fields=['verification_status'])
 
 
 class Appointment(models.Model):

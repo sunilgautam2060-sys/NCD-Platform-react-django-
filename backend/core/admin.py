@@ -3,7 +3,11 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.admin import UserAdmin as DjangoUserAdmin
 from django import forms
 from django.contrib.admin import helpers
-from .models import AccountProfile, Patient, Screening
+from django.http import FileResponse, Http404
+from django.urls import path, reverse
+from django.utils import timezone
+from django.utils.html import format_html
+from .models import AccountProfile, Patient, Screening, ProviderDocument, refresh_provider_verification_status
 
 User = get_user_model()
 
@@ -76,9 +80,9 @@ admin.site.register(User, EmailFirstUserAdmin)
 
 @admin.register(AccountProfile)
 class AccountProfileAdmin(EmailActionCheckboxMixin, admin.ModelAdmin):
-    list_display = ('account_email', 'role', 'is_approved', 'specialty')
+    list_display = ('account_email', 'role', 'is_approved', 'verification_status', 'specialty')
     list_display_links = ('account_email',)
-    list_filter = ('role', 'is_approved')
+    list_filter = ('role', 'is_approved', 'verification_status')
     list_editable = ('is_approved',)
     search_fields = ('user__email', 'user__first_name', 'user__last_name')
 
@@ -100,3 +104,67 @@ class AccountProfileAdmin(EmailActionCheckboxMixin, admin.ModelAdmin):
 
 admin.site.register(Patient)
 admin.site.register(Screening)
+
+
+@admin.register(ProviderDocument)
+class ProviderDocumentAdmin(admin.ModelAdmin):
+    list_display = ('provider_email', 'document_type', 'specialty', 'status', 'uploaded_at', 'attested_at', 'reviewed_at')
+    list_filter = ('document_type', 'status', 'uploaded_at')
+    search_fields = ('provider__email', 'provider__first_name', 'provider__last_name', 'specialty')
+    fields = (
+        'provider', 'document_type', 'specialty', 'file_for_review', 'original_filename',
+        'uploaded_at', 'attested_at', 'status', 'review_notes', 'reviewed_by', 'reviewed_at',
+    )
+    readonly_fields = (
+        'provider', 'document_type', 'specialty', 'file_for_review', 'original_filename',
+        'uploaded_at', 'attested_at', 'reviewed_by', 'reviewed_at',
+    )
+
+    @admin.display(description='Provider email')
+    def provider_email(self, document):
+        return document.provider.email
+
+    @admin.display(description='Uploaded file')
+    def file_for_review(self, document):
+        if not document.pk or not document.file:
+            return 'No file uploaded'
+        url = reverse('admin:core_providerdocument_download', args=[document.pk])
+        return format_html('<a href="{}">Download {}</a>', url, document.original_filename)
+
+    def get_urls(self):
+        custom_urls = [
+            path(
+                '<int:document_id>/download/',
+                self.admin_site.admin_view(self.download_document),
+                name='core_providerdocument_download',
+            ),
+        ]
+        return custom_urls + super().get_urls()
+
+    def download_document(self, request, document_id):
+        document = self.get_object(request, document_id)
+        if not document or not self.has_view_permission(request, document):
+            raise Http404
+        try:
+            file_handle = document.file.open('rb')
+        except (FileNotFoundError, OSError):
+            raise Http404
+        response = FileResponse(file_handle, as_attachment=True, filename=document.original_filename)
+        response['X-Content-Type-Options'] = 'nosniff'
+        return response
+
+    def save_model(self, request, obj, form, change):
+        if obj.status == ProviderDocument.PENDING:
+            obj.reviewed_by = None
+            obj.reviewed_at = None
+        else:
+            obj.reviewed_by = request.user
+            obj.reviewed_at = timezone.now()
+        super().save_model(request, obj, form, change)
+        refresh_provider_verification_status(obj.provider_id)
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def has_add_permission(self, request):
+        return False

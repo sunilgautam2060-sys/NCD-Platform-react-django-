@@ -1,4 +1,4 @@
-export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api';
+export const API_BASE_URL = '/api';
 
 export interface Patient {
   id: number;
@@ -70,6 +70,19 @@ export interface PaginatedResponse<T> {
 }
 
 export type AccountRole = 'patient' | 'provider';
+export type ProviderVerificationStatus = 'pending' | 'approved' | 'rejected';
+
+export interface ProviderDocument {
+  id: number;
+  document_type: 'license' | 'certification' | 'diploma' | 'specialty_proof';
+  specialty: string;
+  original_filename: string;
+  status: ProviderVerificationStatus;
+  review_notes: string;
+  uploaded_at: string;
+  attested_at: string | null;
+  reviewed_at: string | null;
+}
 
 export interface AccountInfo {
   id: number;
@@ -79,6 +92,7 @@ export interface AccountInfo {
   is_admin: boolean;
   patient_id: number | null;
   specialty?: string | null;
+  verification_status?: ProviderVerificationStatus | null;
 }
 
 export interface AuthResponse {
@@ -269,7 +283,7 @@ async function handleResponse<T>(response: Response): Promise<T> {
 }
 
 export async function apiGet<T>(endpoint: string, params?: Record<string, string | number>): Promise<T> {
-  const url = new URL(`${API_BASE_URL}${endpoint}`);
+  const url = new URL(`${API_BASE_URL}${endpoint}`, window.location.origin);
   if (params) {
     Object.keys(params).forEach(key => url.searchParams.append(key, String(params[key])));
   }
@@ -427,12 +441,39 @@ export async function changePassword(data: ChangePasswordData): Promise<{ detail
   return apiPost<{ detail: string }>('/auth/password/', data);
 }
 
-export async function updateProfile(data: ProfileUpdateData): Promise<{ id: number; email: string; first_name: string; last_name: string; specialty?: string }> {
-  return apiPatch<{ id: number; email: string; first_name: string; last_name: string; specialty?: string }>('/auth/profile/', data);
+export async function updateProfile(data: ProfileUpdateData): Promise<{ id: number; email: string; first_name: string; last_name: string; specialty?: string; verification_status?: ProviderVerificationStatus }> {
+  return apiPatch<{ id: number; email: string; first_name: string; last_name: string; specialty?: string; verification_status?: ProviderVerificationStatus }>('/auth/profile/', data);
 }
 
-export async function getProfile(): Promise<{ id: number; email: string; first_name: string; last_name: string; specialty?: string }> {
-  return apiGet<{ id: number; email: string; first_name: string; last_name: string; specialty?: string }>('/auth/profile/');
+export async function getProfile(): Promise<{ id: number; email: string; first_name: string; last_name: string; specialty?: string; verification_status?: ProviderVerificationStatus }> {
+  return apiGet<{ id: number; email: string; first_name: string; last_name: string; specialty?: string; verification_status?: ProviderVerificationStatus }>('/auth/profile/');
+}
+
+export async function getProviderDocuments(): Promise<ProviderDocument[]> {
+  return apiGet<ProviderDocument[]>('/provider-documents/');
+}
+
+export async function uploadProviderDocument(data: FormData): Promise<ProviderDocument> {
+  const token = getToken();
+  const response = await fetch(`${API_BASE_URL}/provider-documents/`, {
+    method: 'POST',
+    headers: token ? { Authorization: `Token ${token}` } : {},
+    body: data,
+  });
+  return handleResponse<ProviderDocument>(response);
+}
+
+export async function downloadProviderDocument(documentId: number): Promise<Blob> {
+  const token = getToken();
+  const response = await fetch(`${API_BASE_URL}/provider-documents/${documentId}/file/`, {
+    headers: token ? { Authorization: `Token ${token}` } : {},
+  });
+  if (!response.ok) {
+    const payload: unknown = await response.json().catch(() => null);
+    const message = collectErrorMessages(payload).join(' ');
+    throw new Error(message || `Request failed (HTTP ${response.status})`);
+  }
+  return response.blob();
 }
 
 export async function getProviders(): Promise<ProviderOption[]> {

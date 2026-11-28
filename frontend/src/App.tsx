@@ -12,11 +12,14 @@ import { AppointmentList } from './components/AppointmentList';
 import { ThemeToggle } from './components/ThemeToggle';
 import { NotificationCenter } from './components/NotificationCenter';
 import { Settings } from './components/Settings';
+import { ProviderVerificationPanel } from './components/ProviderVerificationPanel';
+import { FindSpecialist } from './components/FindSpecialist';
 import { healthCheck, getCurrentAccount, signOut, isAuthenticated, getAccount } from './services/api';
-import type { AccountRole } from './services/api';
+import type { AccountRole, ProviderVerificationStatus } from './services/api';
 
-type View = 'landing' | 'health' | 'patients' | 'register' | 'patient-detail' | 'signin' | 'patient-signin' | 'provider-signin' | 'patient-register' | 'provider-register' | 'patient-dashboard' | 'appointments' | 'appointment-request' | 'provider-dashboard' | 'settings';
-const APP_VIEWS: View[] = ['landing', 'health', 'patients', 'register', 'patient-detail', 'signin', 'patient-signin', 'provider-signin', 'patient-register', 'provider-register', 'patient-dashboard', 'appointments', 'appointment-request', 'provider-dashboard', 'settings'];
+type View = 'landing' | 'health' | 'patients' | 'register' | 'patient-detail' | 'signin' | 'patient-signin' | 'provider-signin' | 'patient-register' | 'provider-register' | 'patient-dashboard' | 'appointments' | 'appointment-request' | 'provider-dashboard' | 'settings' | 'find-specialist';
+type AppAccount = { id: number; role: AccountRole; is_admin: boolean; patient_id: number | null; name: string; email: string; verification_status: ProviderVerificationStatus | null };
+const APP_VIEWS: View[] = ['landing', 'health', 'patients', 'register', 'patient-detail', 'signin', 'patient-signin', 'provider-signin', 'patient-register', 'provider-register', 'patient-dashboard', 'appointments', 'appointment-request', 'provider-dashboard', 'settings', 'find-specialist'];
 
 function viewFromLocation(): View {
   const view = window.location.hash.slice(1) as View;
@@ -29,53 +32,70 @@ function App() {
     const selectedId = window.history.state?.selectedPatientId;
     return Number.isInteger(selectedId) ? selectedId : null;
   });
+  const [selectedProviderId, setSelectedProviderId] = useState<number | null>(() => {
+    const selectedId = window.history.state?.selectedProviderId;
+    return Number.isInteger(selectedId) ? selectedId : null;
+  });
   const [health, setHealth] = useState<{ status: string } | null>(null);
   const [healthLoading, setHealthLoading] = useState(true);
   const [healthError, setHealthError] = useState<string | null>(null);
-  const [account, setAccount] = useState<{ role: 'patient' | 'provider'; is_admin: boolean; patient_id: number | null; name: string; email: string } | null>(null);
+  const [account, setAccount] = useState<AppAccount | null>(null);
   const [bootstrapping, setBootstrapping] = useState(true);
 
-  const setActiveView = (view: View, patientId: number | null = null) => {
-    const nextPatientId = view === 'patient-detail' ? patientId ?? selectedPatientId : null;
-    if (view === activeView && nextPatientId === selectedPatientId) return;
+  const setActiveView = (view: View, patientId: number | null = null, providerId: number | null = null) => {
+    const providerLimited = account?.role === 'provider' && !account.is_admin && account.verification_status !== 'approved';
+    const safeView = providerLimited && ['patients', 'register', 'patient-detail', 'appointments'].includes(view) ? 'provider-dashboard' : view;
+    const nextPatientId = safeView === 'patient-detail' ? patientId ?? selectedPatientId : null;
+    const nextProviderId = safeView === 'appointment-request' ? providerId : null;
+    if (safeView === activeView && nextPatientId === selectedPatientId && nextProviderId === selectedProviderId) return;
     const nextUrl = new URL(window.location.href);
-    nextUrl.hash = view === 'landing' ? '' : view;
-    window.history.pushState({ view, selectedPatientId: nextPatientId }, '', nextUrl);
-    setActiveViewState(view);
+    nextUrl.hash = safeView === 'landing' ? '' : safeView;
+    window.history.pushState({ view: safeView, selectedPatientId: nextPatientId, selectedProviderId: nextProviderId }, '', nextUrl);
+    setActiveViewState(safeView);
     setSelectedPatientId(nextPatientId);
+    setSelectedProviderId(nextProviderId);
   };
 
   useEffect(() => {
     const initialView = viewFromLocation();
-    window.history.replaceState({ view: initialView, selectedPatientId }, '', window.location.href);
+    window.history.replaceState({ view: initialView, selectedPatientId, selectedProviderId }, '', window.location.href);
 
     const handlePopState = (event: PopStateEvent) => {
       const stateView = event.state?.view as View | undefined;
       const requestedView = stateView && APP_VIEWS.includes(stateView) ? stateView : viewFromLocation();
       const requestedPatientId = Number.isInteger(event.state?.selectedPatientId) ? event.state.selectedPatientId as number : null;
       const providerOnly = ['patients', 'register', 'patient-detail', 'provider-dashboard'].includes(requestedView);
-      const patientOnly = ['patient-dashboard', 'appointment-request'].includes(requestedView);
+      const patientOnly = ['patient-dashboard', 'appointment-request', 'find-specialist'].includes(requestedView);
       const protectedView = providerOnly || patientOnly || requestedView === 'appointments' || requestedView === 'settings';
 
       let nextView = requestedView;
       if (protectedView && !account) nextView = 'landing';
       else if (providerOnly && account?.role !== 'provider') nextView = 'patient-dashboard';
       else if (patientOnly && account?.role !== 'patient') nextView = 'provider-dashboard';
+      else if (
+        account?.role === 'provider'
+        && !account.is_admin
+        && account.verification_status !== 'approved'
+        && ['patients', 'register', 'patient-detail', 'appointments'].includes(requestedView)
+      ) nextView = 'provider-dashboard';
       else if (requestedView === 'patient-detail' && !requestedPatientId) nextView = account?.role === 'provider' ? 'patients' : 'patient-dashboard';
 
       const nextPatientId = nextView === 'patient-detail' ? requestedPatientId : null;
+      const requestedProviderId = Number.isInteger(event.state?.selectedProviderId) ? event.state.selectedProviderId as number : null;
+      const nextProviderId = nextView === 'appointment-request' ? requestedProviderId : null;
       setActiveViewState(nextView);
       setSelectedPatientId(nextPatientId);
+      setSelectedProviderId(nextProviderId);
       if (nextView !== requestedView) {
         const safeUrl = new URL(window.location.href);
         safeUrl.hash = nextView === 'landing' ? '' : nextView;
-        window.history.replaceState({ view: nextView, selectedPatientId: nextPatientId }, '', safeUrl);
+        window.history.replaceState({ view: nextView, selectedPatientId: nextPatientId, selectedProviderId: nextProviderId }, '', safeUrl);
       }
     };
 
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
-  }, [account, selectedPatientId]);
+  }, [account, selectedPatientId, selectedProviderId]);
 
   useEffect(() => {
     healthCheck().then(setHealth).catch((err) => setHealthError(err.message)).finally(() => setHealthLoading(false));
@@ -86,7 +106,7 @@ function App() {
       if (isAuthenticated()) {
         try {
           const currentAccount = await getCurrentAccount();
-          setAccount({ role: currentAccount.role, is_admin: currentAccount.is_admin, patient_id: currentAccount.patient_id, name: currentAccount.name, email: currentAccount.email });
+          setAccount({ id: currentAccount.id, role: currentAccount.role, is_admin: currentAccount.is_admin, patient_id: currentAccount.patient_id, name: currentAccount.name, email: currentAccount.email, verification_status: currentAccount.verification_status || null });
           if (currentAccount.role === 'patient' && currentAccount.patient_id) {
             setActiveView('patient-dashboard');
           } else if (currentAccount.role === 'provider') {
@@ -104,7 +124,7 @@ function App() {
   const handleAuthSuccess = (_acc: { role: 'patient' | 'provider'; patient_id: number | null }) => {
     const currentAccount = getAccount();
     if (currentAccount) {
-      setAccount({ role: currentAccount.role, is_admin: currentAccount.is_admin, patient_id: currentAccount.patient_id, name: currentAccount.name, email: currentAccount.email });
+      setAccount({ id: currentAccount.id, role: currentAccount.role, is_admin: currentAccount.is_admin, patient_id: currentAccount.patient_id, name: currentAccount.name, email: currentAccount.email, verification_status: currentAccount.verification_status || null });
       if (currentAccount.role === 'patient' && currentAccount.patient_id) {
         setActiveView('patient-dashboard');
       } else if (currentAccount.role === 'provider') {
@@ -125,6 +145,7 @@ function App() {
 
   const navItems: { id: View; label: string; roles: ('patient' | 'provider')[] }[] = [
     { id: 'patient-dashboard', label: 'Dashboard', roles: ['patient'] },
+    { id: 'find-specialist', label: 'Find a Specialist', roles: ['patient'] },
     { id: 'provider-dashboard', label: 'Dashboard', roles: ['provider'] },
     { id: 'patients', label: 'Patients', roles: ['provider'] },
     { id: 'register', label: 'Register patient', roles: ['provider'] },
@@ -179,25 +200,41 @@ function App() {
                 Patient Sign In
               </button>
             </div>
+            <button type="button" className="landing-provider-link" onClick={() => setActiveView('provider-signin')}>
+              Provider sign in <span aria-hidden="true">→</span>
+            </button>
           </div>
           <div className="landing-hero-visual">
-            <div className="landing-hero-illustration" aria-hidden="true">
-              <div className="illustration-icon">
-                <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
-                  <polyline points="22 4 12 14.01 9 11.01" />
-                  <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
-                  <circle cx="9" cy="7" r="4" />
-                  <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
-                  <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-                </svg>
+            <div className="landing-workspace-preview" aria-label="Platform workflow overview">
+              <div className="landing-preview-heading">
+                <span className="landing-preview-mark" aria-hidden="true">N</span>
+                <div><strong>One clinic workspace</strong><span>Clear steps for patients and providers</span></div>
+                <span className="landing-preview-label">Patient + provider</span>
               </div>
-              <div className="illustration-text">
-                <strong>Neutral screening capture</strong>
-                <span>Screening records and follow-up in one place</span>
+              <div className="landing-preview-list">
+                <div className="landing-preview-row"><span className="landing-preview-icon" aria-hidden="true">01</span><span><strong>Appointments</strong><small>Request and review visits</small></span><span className="landing-preview-arrow" aria-hidden="true">↗</span></div>
+                <div className="landing-preview-row"><span className="landing-preview-icon" aria-hidden="true">02</span><span><strong>Screening records</strong><small>Keep observations together</small></span><span className="landing-preview-arrow" aria-hidden="true">↗</span></div>
+                <div className="landing-preview-row"><span className="landing-preview-icon" aria-hidden="true">03</span><span><strong>Follow-up dates</strong><small>See the next recorded step</small></span><span className="landing-preview-arrow" aria-hidden="true">↗</span></div>
               </div>
+              <p className="landing-preview-footnote">Shared clinic workflows, with role-appropriate access.</p>
             </div>
           </div>
+        </div>
+      </section>
+
+      <section className="landing-status-band" aria-label="Platform availability and workflow">
+        <div className="landing-status-summary">
+          <span className={`landing-status-indicator${healthLoading ? ' is-checking' : health && health.status === 'healthy' ? ' is-available' : ' is-unavailable'}`} aria-hidden="true" />
+          <div className="landing-status-copy">
+            <strong>Platform availability</strong>
+            <span role="status" aria-live="polite">{healthLoading ? 'Checking availability…' : healthError ? 'Status could not be checked' : health?.status === 'healthy' ? 'Clinic services are available' : 'Clinic services are temporarily unavailable'}</span>
+          </div>
+          <button type="button" className="secondary-button" onClick={() => setActiveView('health')}>View status</button>
+        </div>
+        <div className="landing-workflow-steps" aria-label="Clinic workflow">
+          <div><span>01</span><p><strong>Start with an account</strong><small>Choose patient access or provider enrollment.</small></p></div>
+          <div><span>02</span><p><strong>Use your workspace</strong><small>See the records and actions for your role.</small></p></div>
+          <div><span>03</span><p><strong>Keep follow-up visible</strong><small>Review appointments and recorded dates.</small></p></div>
         </div>
       </section>
 
@@ -382,65 +419,64 @@ function App() {
     <div className="app-shell">
       <header className="topbar">
         <div className="topbar-inner">
-          <a
-            className="brand"
-            href="#landing"
-            onClick={(event) => {
-              event.preventDefault();
-              setActiveView(account ? (isPatient ? 'patient-dashboard' : 'patients') : 'landing');
-            }}
-            aria-label="Digital NCD Platform home"
-          >
-            <span className="brand-mark" aria-hidden="true">NCD</span>
-            <span><span className="brand-name">Digital NCD Platform</span><span className="brand-caption">Clinic workspace</span></span>
-          </a>
-          <nav className="main-nav" aria-label="Main navigation">
-            {account ? (
-              <>
-                {navItems.map((item) =>
-                  item.roles.includes(account.role) && (
-                    <button
-                      key={item.id}
-                      type="button"
-                      className={`nav-link${activeView === item.id ? ' is-active' : ''}`}
-                      aria-current={activeView === item.id ? 'page' : undefined}
-                      onClick={() => setActiveView(item.id)}
-                    >
-                      {item.label}
-                    </button>
-                  )
-                )}
-                <div className="auth-user">
+          <div className="topbar-main-row">
+            <a
+              className="brand"
+              href="#landing"
+              onClick={(event) => {
+                event.preventDefault();
+                setActiveView(account ? (isPatient ? 'patient-dashboard' : 'patients') : 'landing');
+              }}
+              aria-label="Digital NCD Platform home"
+            >
+              <span className="brand-mark" aria-hidden="true">NCD</span>
+              <span><span className="brand-name">Digital NCD Platform</span><span className="brand-caption">Clinic workspace</span></span>
+            </a>
+            <div className="auth-user">
+              {account && (
+                <>
                   <div className="user-info">
                     <span className={`user-role ${account.is_admin ? 'admin' : account.role}`}>{account.is_admin ? 'ADMIN' : account.role.toUpperCase()}</span>
                     <span className="user-name">{account.name}</span>
                   </div>
-                  <NotificationCenter />
-                  <ThemeToggle />
-                  <button type="button" className="secondary-button" onClick={handleSignOut}>
-                    Sign Out
+                  {(account.role !== 'provider' || account.is_admin || account.verification_status === 'approved') && <NotificationCenter />}
+                </>
+              )}
+              <ThemeToggle />
+              {account ? (
+                <button type="button" className="secondary-button" onClick={handleSignOut}>Sign Out</button>
+              ) : (
+                <button type="button" className="primary-button" onClick={() => setActiveView('signin')}>Sign In</button>
+              )}
+            </div>
+          </div>
+
+          <nav className="main-nav" aria-label="Main navigation">
+            {account ? navItems.map((item) =>
+              item.roles.includes(account.role) && (
+                (account.role !== 'provider' || account.is_admin || account.verification_status === 'approved' || ['provider-dashboard', 'settings'].includes(item.id)) && (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={`nav-link${activeView === item.id ? ' is-active' : ''}`}
+                    aria-current={activeView === item.id ? 'page' : undefined}
+                    onClick={() => setActiveView(item.id)}
+                  >
+                    {item.label}
                   </button>
-                </div>
-              </>
+                )
+              )
             ) : (
               <>
-                <button type="button" className="nav-link" onClick={() => setActiveView('patient-register')}>
-                  Patient sign up
-                </button>
-                <button type="button" className="nav-link" onClick={() => setActiveView('provider-register')}>
-                  Provider sign up
-                </button>
-                <button type="button" className="primary-button" onClick={() => setActiveView('signin')}>
-                  Sign In
-                </button>
-                <ThemeToggle />
+                <button type="button" className="nav-link" onClick={() => setActiveView('patient-register')}>Patient sign up</button>
+                <button type="button" className="nav-link" onClick={() => setActiveView('provider-register')}>Provider sign up</button>
               </>
             )}
           </nav>
         </div>
       </header>
 
-      <main className="page-content" id="main-content">
+      <main className={`page-content${activeView === 'landing' ? ' landing-page-content' : ''}`} id="main-content">
         {activeView === 'landing' && renderLandingPage()}
 
         {['signin', 'patient-signin', 'provider-signin'].includes(activeView) && (
@@ -453,10 +489,14 @@ function App() {
         {activeView === 'patient-register' && <PatientRegistration onSuccess={handleAuthSuccess} onNavigate={(view) => setActiveView(view === 'signin' ? 'patient-signin' : view)} />}
         {activeView === 'provider-register' && <ProviderRegistration onNavigate={() => setActiveView('provider-signin')} />}
         {activeView === 'patient-dashboard' && account?.role === 'patient' && account.patient_id && <PatientDashboard patientId={account.patient_id} onRequestAppointment={() => setActiveView('appointment-request')} />}
-        {activeView === 'provider-dashboard' && isProvider && <ProviderDashboard onViewPatient={handleViewPatient} />}
+        {activeView === 'find-specialist' && account?.role === 'patient' && <FindSpecialist onBookProvider={(providerId) => setActiveView('appointment-request', null, providerId)} />}
+        {activeView === 'provider-dashboard' && isProvider && account && (account.is_admin || account.verification_status === 'approved') && <ProviderDashboard key={account.id} providerId={account.id} onViewPatient={handleViewPatient} verificationStatus={account.verification_status || 'approved'} />}
+        {activeView === 'provider-dashboard' && isProvider && !account?.is_admin && account?.verification_status !== 'approved' && (
+          <ProviderVerificationPanel allowUpload={false} onOpenSettings={() => setActiveView('settings')} />
+        )}
 
         {activeView === 'appointments' && account?.role === 'patient' && account.patient_id && <AppointmentList role="patient" patientId={account.patient_id} onRequestAppointment={() => setActiveView('appointment-request')} />}
-        {activeView === 'appointment-request' && account?.role === 'patient' && <AppointmentRequest onSuccess={() => setActiveView('appointments')} />}
+        {activeView === 'appointment-request' && account?.role === 'patient' && <AppointmentRequest initialProviderId={selectedProviderId} onSuccess={() => setActiveView('appointments')} />}
         {activeView === 'appointments' && isProvider && <AppointmentList role="provider" />}
 
         {isProvider && (
@@ -476,7 +516,7 @@ function App() {
           {health && <div className={`health-result ${health.status === 'healthy' ? 'is-healthy' : 'is-unhealthy'}`} role="status"><strong>{health.status === 'healthy' ? 'Available' : 'Temporarily unavailable'}</strong><p>{health.status === 'healthy' ? 'Core clinic services are responding.' : 'Some clinic services are not responding. Please try again shortly.'}</p></div>}
         </section>}
 
-        {activeView === 'settings' && account && <Settings />}
+        {activeView === 'settings' && account && <Settings onVerificationStatusChange={(verification_status) => setAccount(current => current ? { ...current, verification_status } : current)} />}
       </main>
     </div>
   );

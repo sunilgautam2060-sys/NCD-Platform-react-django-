@@ -43,6 +43,7 @@ The project has a five-day overall window; day references help prioritize impact
 - Make the guest landing page useful and inviting, with a brief product introduction, clear patient/provider calls to action, and selected product/workflow highlights. Avoid fabricated testimonials, outcomes, patient stories, or statistics.
 - Provide a responsive application shell with role-aware navigation and a clear indication of the current section. Use desktop navigation and a usable mobile layout.
 - Make dashboards and lists feel actionable through real links/buttons, relevant status chips, and clear next steps. Do not decorate the interface with controls that do nothing.
+- Allow patients and providers to hide dashboard panels locally and restore them later. Hiding a panel affects presentation only and never deletes clinic records.
 - Use shared tokens for color, typography, spacing, borders, surfaces, focus rings, and motion. Keep components visually consistent across auth, patient, appointment, screening, and follow-up screens.
 - Provide meaningful hover, focus, active, disabled, loading, success, error, and empty states. Avoid relying on color alone to communicate status.
 
@@ -172,3 +173,31 @@ Defer multi-clinic tenancy, external health-system integrations, SMS/email, comp
 - Instructor rubric and the instructor-approved screening protocol requested by the user (including source, fields, eligible population, thresholds, and approved clinical wording).
 - Classroom administrator access for approving provider account requests in Django admin.
 - Whether deployment is part of the assignment; if shared, complete authentication, HTTPS, and production configuration before entering any patient data.
+
+## 9. New instructor requirements (2026-11-27)
+
+### 9.1 Dashboard UI Enhancement (Priority 1)
+- **Patient Dashboard**: Redesign with modern card-based layout, improved visual hierarchy, better appointment cards with provider avatars/specialty badges, enhanced follow-up sections with progress indicators, screening history with expandable cards, and consistent action buttons with proper hover/focus/loading states.
+- **Provider Dashboard**: Redesign with tabbed/sectioned layout for pending requests, today's schedule, upcoming appointments, and follow-up worklist. Add provider-specific metrics cards, improved appointment request cards with patient preview, quick-action buttons (accept/decline/view details), and better empty/loading states.
+- Both dashboards should use the existing design token system, maintain full responsiveness, and support light/dark themes.
+
+### 9.2 Provider Document Verification (Priority 2)
+- **Backend**: Add `ProviderDocument` model with fields for document type (license, certification, diploma, specialty proof), file upload (PDF/image), specialty field, upload date, status (pending, approved, rejected), admin review notes, and reviewed-by/date.
+- **Provider Registration Flow**: Extend provider registration to include document upload step or allow post-registration document submission.
+- **Admin Review**: Django admin interface for reviewing submitted documents with approve/reject actions and notes.
+- **Frontend**: Provider dashboard shows verification status badge; document upload UI in provider settings/profile section; status indicators (pending/approved/rejected) with admin feedback display.
+- **Access Control**: Providers with pending/rejected verification cannot access full provider workspace (read-only or limited access until approved).
+- **Upload attestation**: Only an authenticated provider account can submit a document. Require an explicit declaration, record its timestamp, and keep every upload pending until administrator review. File format/size checks do not establish that a credential is genuine; the administrator must review the submitted file before approval.
+
+### 9.3 Patient Specialist Search & Selection (Priority 3)
+- **Backend**: Add `specialty` field to provider profile (already exists in current model). Add search endpoint `/api/providers/search/` accepting query params: `specialty`, `name`, `disease/condition` (maps to specialty).
+- **Disease-to-Specialty Mapping**: Maintain a mapping configuration (JSON/model) linking common conditions/diseases to relevant specialties (e.g., "diabetes" → "Endocrinology", "hypertension" → "Cardiology", "heart disease" → "Cardiology").
+- **Frontend**: New "Find a Specialist" page for patients with search input (disease/condition/specialty), results showing provider cards with name, specialty, photo/avatar, availability, and "Book Appointment" action. Patient can select provider during appointment booking flow.
+- **Integration**: Appointment request form pre-fills selected provider; shows provider specialty and available slots if configured.
+
+### 9.4 Technical Notes for New Features
+- All file uploads use Django's `FileField` with configured media storage; validate file types (PDF, JPG, PNG) and size limits.
+- New API endpoints follow existing DRF patterns with proper permissions (IsAuthenticated, role-based).
+- Database migrations required for ProviderDocument model and any provider profile extensions.
+- Maintain existing design token system; new components use CSS variables from `theme.css`.
+- No external integrations (email, SMS, cloud storage) — all local/demo only.

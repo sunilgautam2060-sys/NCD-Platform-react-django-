@@ -2,12 +2,13 @@ from datetime import date, timedelta
 import secrets
 
 from django.contrib.auth import get_user_model
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
 
-from .models import AccountProfile, Appointment, Notification, Patient, Screening
+from .models import AccountProfile, Appointment, Notification, Patient, ProviderDocument, Screening
 
 User = get_user_model()
 TEST_PASSWORD = secrets.token_urlsafe(32)
@@ -101,6 +102,41 @@ class ClinicWorkflowRegressionTests(APITestCase):
         self.client.force_authenticate(user=self.other_patient_user)
         response = self.client.patch(f'/api/notifications/{notification.pk}/read/', {}, format='json')
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_provider_document_upload_requires_provider_authentication_and_attestation(self):
+        endpoint = '/api/provider-documents/'
+        anonymous_response = self.client.post(endpoint, {
+            'document_type': 'license',
+            'file': SimpleUploadedFile('fictional-license.pdf', b'%PDF-1.4 fictional demo credential %%EOF', content_type='application/pdf'),
+            'attestation': 'true',
+        }, format='multipart')
+        self.assertEqual(anonymous_response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+        self.client.force_authenticate(user=self.patient_user)
+        patient_response = self.client.post(endpoint, {
+            'document_type': 'license',
+            'file': SimpleUploadedFile('fictional-license.pdf', b'%PDF-1.4 fictional demo credential %%EOF', content_type='application/pdf'),
+            'attestation': 'true',
+        }, format='multipart')
+        self.assertEqual(patient_response.status_code, status.HTTP_403_FORBIDDEN)
+
+        self.client.force_authenticate(user=self.provider_user)
+        missing_attestation_response = self.client.post(endpoint, {
+            'document_type': 'license',
+            'file': SimpleUploadedFile('fictional-license.pdf', b'%PDF-1.4 fictional demo credential %%EOF', content_type='application/pdf'),
+        }, format='multipart')
+        self.assertEqual(missing_attestation_response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertFalse(ProviderDocument.objects.exists())
+
+        accepted_response = self.client.post(endpoint, {
+            'document_type': 'license',
+            'file': SimpleUploadedFile('fictional-license.pdf', b'%PDF-1.4 fictional demo credential %%EOF', content_type='application/pdf'),
+            'attestation': 'true',
+        }, format='multipart')
+        self.assertEqual(accepted_response.status_code, status.HTTP_201_CREATED)
+        document = ProviderDocument.objects.get(provider=self.provider_user)
+        self.assertIsNotNone(document.attested_at)
+        self.assertEqual(document.status, ProviderDocument.PENDING)
 
     def test_scheduling_follow_up_creates_patient_notification(self):
         self.accept_patient_for(self.patient, self.provider_user)
