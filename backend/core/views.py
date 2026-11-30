@@ -1,3 +1,5 @@
+from zoneinfo import ZoneInfo
+from django.conf import settings
 from django.http import JsonResponse
 from django.http import FileResponse, Http404
 from django.core.files.storage import default_storage
@@ -31,6 +33,8 @@ from .serializers import (
     ProfileUpdateSerializer,
     ProviderDocumentSerializer,
 )
+
+CLINIC_TIME_ZONE = ZoneInfo(settings.CLINIC_TIME_ZONE)
 
 def health_check(request):
     db_status = 'connected'
@@ -539,7 +543,7 @@ class AppointmentViewSet(viewsets.ModelViewSet):
                     provider,
                     Notification.TYPE_APPOINTMENT_REQUEST,
                     'New Appointment Request',
-                    f'{patient.name} requested an appointment for {timezone.localtime(appointment.appointment_date).strftime("%B %d, %Y at %I:%M %p")}.',
+                    f'{patient.name} requested an appointment for {timezone.localtime(appointment.appointment_date, CLINIC_TIME_ZONE).strftime("%B %d, %Y at %I:%M %p")}.',
                     appointment=appointment,
                 )
         elif role == AccountProfile.PROVIDER:
@@ -584,7 +588,7 @@ class AppointmentViewSet(viewsets.ModelViewSet):
                         patient_user,
                         Notification.TYPE_APPOINTMENT_STATUS,
                         'Alternative Appointment Time Suggested',
-                        f'Your provider suggested {timezone.localtime(appointment.proposed_appointment_date).strftime("%B %d, %Y at %I:%M %p")}. Review it in your appointments.',
+                        f'Your provider suggested {timezone.localtime(appointment.proposed_appointment_date, CLINIC_TIME_ZONE).strftime("%B %d, %Y at %I:%M %p")}. Review it in your appointments.',
                         appointment=appointment,
                     )
                 except (AttributeError, AccountProfile.DoesNotExist):
@@ -603,7 +607,7 @@ class AppointmentViewSet(viewsets.ModelViewSet):
                             patient_user,
                             Notification.TYPE_APPOINTMENT_STATUS,
                             'Appointment Status Updated',
-                            f'Your appointment for {timezone.localtime(appointment.appointment_date).strftime("%B %d, %Y at %I:%M %p")} has been {status_labels.get(new_status, new_status)}.',
+                            f'Your appointment for {timezone.localtime(appointment.appointment_date, CLINIC_TIME_ZONE).strftime("%B %d, %Y at %I:%M %p")} has been {status_labels.get(new_status, new_status)}.',
                             appointment=appointment,
                         )
                 except (AttributeError, AccountProfile.DoesNotExist):

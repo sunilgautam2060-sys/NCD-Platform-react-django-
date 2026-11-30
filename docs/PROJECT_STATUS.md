@@ -22,6 +22,7 @@
 | 2026-11-27 | Provider verification | Provider enrollment and document review are controlled through Django admin, with server-side access gating. Migration `0010` added verification state. |
 | 2026-11-27 | Specialist search | Patients can search eligible providers and continue into appointment requests with a provider selected. |
 | 2026-11-30 | GitHub documentation | README, project guide, and this status page were reorganized with shorter sections, tables, and direct links. |
+| 2026-11-30 | Django settings repair | Fixed settings import and restored boolean/list parsing, secret-key and host validation, local host defaults, and secure cookie/redirect defaults. Django uses UTC while appointment notifications and frontend scheduling/display explicitly use Asia/Kathmandu, preserving clinic times across deployment environments. `manage.py check` and the focused appointment proposal test passed on transient SQLite. |
 
 ## Verification
 
