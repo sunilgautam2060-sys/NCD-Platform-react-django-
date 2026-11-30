@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { getAppointments, updateAppointment } from '../services/api';
+import { getAppointments, updateAppointment, respondToAppointmentProposal } from '../services/api';
 import type { Appointment, AppointmentStatus, AppointmentQueryParams } from '../services/api';
+import { formatClinicDateTime } from '../utils/clinicTime';
 
 interface AppointmentListProps {
   role: 'patient' | 'provider';
@@ -70,7 +71,20 @@ export function AppointmentList({ role, patientId, onRequestAppointment }: Appoi
     }
   };
 
-  const formatDateTime = (dateStr: string) => new Date(dateStr).toLocaleString();
+  const handleProposalResponse = async (id: number, accept: boolean) => {
+    setUpdatingId(id);
+    setError(null);
+    try {
+      await respondToAppointmentProposal(id, accept);
+      await loadAppointments();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not respond to the proposed time');
+    } finally {
+      setUpdatingId(null);
+    }
+  };
+
+  const formatDateTime = (dateStr: string) => formatClinicDateTime(dateStr);
 
   const isProviderRole = role === 'provider';
   const isPatientRole = role === 'patient';
@@ -152,7 +166,7 @@ export function AppointmentList({ role, patientId, onRequestAppointment }: Appoi
                           {appt.provider_specialty && <span className="appointment-provider-specialty">{appt.provider_specialty}</span>}
                         </td>
                       )}
-                      <td>{formatDateTime(appt.appointment_date)}</td>
+                      <td>{formatDateTime(appt.appointment_date)}{isPatientRole && appt.proposed_appointment_date && <div className="appointment-proposal-notice"><strong>Provider suggested:</strong> {formatDateTime(appt.proposed_appointment_date)}</div>}</td>
                       <td style={{ maxWidth: '300px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{appt.purpose || '—'}</td>
                       <td>
                         <span className={getStatusBadgeClass(appt.status)}>
@@ -207,6 +221,13 @@ export function AppointmentList({ role, patientId, onRequestAppointment }: Appoi
                                   {updatingId === appt.id ? '...' : 'Cancel'}
                                 </button>
                               )}
+                            </>
+                          )}
+                          {isPatientRole &&
+                            appt.proposed_appointment_date && appt.status === 'requested' && (
+                            <>
+                              <button type="button" className="primary-button" onClick={() => void handleProposalResponse(appt.id, true)} disabled={updatingId === appt.id}>{updatingId === appt.id ? 'Saving…' : 'Accept time'}</button>
+                              <button type="button" className="secondary-button" onClick={() => void handleProposalResponse(appt.id, false)} disabled={updatingId === appt.id}>Decline suggestion</button>
                             </>
                           )}
                           {isPatientRole &&

@@ -24,7 +24,12 @@ class ClinicWorkflowRegressionTests(APITestCase):
             password=TEST_PASSWORD,
             first_name='Alex',
         )
-        AccountProfile.objects.create(user=self.provider_user, role=AccountProfile.PROVIDER, is_approved=True)
+        AccountProfile.objects.create(
+            user=self.provider_user,
+            role=AccountProfile.PROVIDER,
+            is_approved=True,
+            verification_status=AccountProfile.VERIFICATION_APPROVED,
+        )
 
     def create_patient_account(self, email):
         user = User.objects.create_user(
@@ -550,6 +555,57 @@ class ClinicWorkflowRegressionTests(APITestCase):
             related_appointment=decline_request,
         )
         self.assertIn('cancelled', declined_notification.message)
+
+    def test_provider_can_suggest_time_and_patient_can_accept_or_decline(self):
+        suggested_date = timezone.now() + timedelta(days=8)
+        appointment = Appointment.objects.create(
+            patient=self.patient,
+            appointment_date=timezone.now() + timedelta(days=7),
+            provider=self.provider_user,
+        )
+        self.client.force_authenticate(user=self.provider_user)
+        response = self.client.patch(
+            f'/api/appointments/{appointment.pk}/',
+            {'proposed_appointment_date': suggested_date.isoformat()},
+            format='json',
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        appointment.refresh_from_db()
+        self.assertEqual(appointment.status, Appointment.REQUESTED)
+        self.assertEqual(appointment.proposed_appointment_date, suggested_date)
+        self.assertTrue(Notification.objects.filter(
+            user=self.patient_user,
+            related_appointment=appointment,
+            message__contains='suggested',
+        ).exists())
+
+        self.client.force_authenticate(user=self.patient_user)
+        response = self.client.post(
+            f'/api/appointments/{appointment.pk}/respond-to-proposal/',
+            {'accept': True},
+            format='json',
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        appointment.refresh_from_db()
+        self.assertEqual(appointment.status, Appointment.CONFIRMED)
+        self.assertEqual(appointment.appointment_date, suggested_date)
+        self.assertIsNone(appointment.proposed_appointment_date)
+
+        declined_appointment = Appointment.objects.create(
+            patient=self.patient,
+            appointment_date=timezone.now() + timedelta(days=10),
+            proposed_appointment_date=timezone.now() + timedelta(days=11),
+            provider=self.provider_user,
+        )
+        response = self.client.post(
+            f'/api/appointments/{declined_appointment.pk}/respond-to-proposal/',
+            {'accept': False},
+            format='json',
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        declined_appointment.refresh_from_db()
+        self.assertEqual(declined_appointment.status, Appointment.REQUESTED)
+        self.assertIsNone(declined_appointment.proposed_appointment_date)
 
     def test_patient_can_create_appointment_request(self):
         self.client.force_authenticate(user=self.patient_user)

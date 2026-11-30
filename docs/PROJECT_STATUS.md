@@ -1,97 +1,51 @@
 # Project Status
 
-**Handoff updated:** 2026-11-28 (Asia/Kathmandu)
+**Updated:** 2026-11-30 (Asia/Kathmandu)
 
 ## Current snapshot
 
 - **Project:** Digital NCD Clinic Platform, an academic single-clinic demonstration.
-- **Stack:** React + TypeScript + Vite; Django + Django REST Framework; PostgreSQL.
-- **Product direction:** A polished, responsive patient/provider clinic experience with persisted workflows, accessible light/dark themes, and neutral screening capture. Build one focused increment at a time.
-- **Implemented:** Patient/provider accounts and role-aware experiences; patient and screening workflows; provider-selected appointments; dashboard follow-up and appointment worklists; persisted notifications and settings; light/dark themes; controlled provider approval; browser-history navigation; patient ID/worklist searches; no sample-data seeder. Provider dashboard includes pending-request review with expandable details and accept/decline actions. A patient can belong to every provider with a confirmed/completed appointment, without a database schema change. Patient booking lists provider names and specialties and permits separate requests to multiple providers. Pending-request details show screening type/date history only. Screening history values can be expanded. Prominent academic/demo warning and watermark copy has been removed from the app UI.
-- **Recent fixes:** Enrollment requests notify active superusers, appointment choices include only active approved providers, dashboard and appointment-list search cover recent and paginated appointments, browser Back/Forward restores guarded in-app views, patient search supports record ID, and only reserved demo fixtures were deleted. Migrations `0007`–`0011` are applied to configured PostgreSQL.
-- **Project state:** Provider verification and instructor features are implemented. Authenticated providers attest before upload; migration `0011_providerdocument_attested_at` is applied and confirmed. File-format checks do not establish authenticity; administrators still review credentials. Patient/provider dashboards hide sections using per-account local preferences and can restore them without affecting records. Shared patient/provider/admin header groups branding, role navigation, identity, and account actions into separate rows. Nine Playwright checks pass, including header geometry at phone, tablet, and desktop widths.
-- **Instructor extensions:** Priority 1 dashboard refresh and section-navigation fix are implemented. Priority 2 provider document verification is implemented, including private upload/download, admin review, API access gating, Settings upload/status UI, and limited unverified-provider access. Priority 3 patient specialist search with appointment preselection is implemented in code. Public landing sections were made full-width and compact to remove the clipped/overlapping transition reported by the user.
-- **Current increment checks:** `npm run build` passed (36 modules transformed); `npm run test:e2e` passed all 9 Chromium checks; patient, provider, and admin header layout assertions pass at phone/tablet/desktop widths. Focused provider upload API test passed; Django `manage.py check` found no issues; transient-SQLite `makemigrations --check --dry-run` reported no changes; `git diff --check` passed with line-ending normalization warnings. Migration `0011_providerdocument_attested_at` applied and `showmigrations core` confirmed `[X]` through `0011`.
-- **Current appointment display fix:** Patient appointment rows show the assigned provider and specialty; provider rows continue to show the patient. The patient dashboard has a “Next appointment” card with provider and specialty; restore its section through “Manage dashboard sections.” The new fictional-data regression case passes.
-- **Current completion polish:** Added instructor-requested `frontend/vite.config.js` with explicit root deployment path and `dist` output (matching Vite defaults and preserving local run behavior). Documented it in README. Fixed account fixture typing in `smoke.spec.ts` and included E2E sources in TypeScript checking. `npm run build` passed (36 modules transformed); all 10 Playwright checks passed on localhost port `5173` using a temporary test config; `git diff --check` passed with only Git line-ending normalization warnings. The normal Playwright config remains on port `4173`.
-- **Current frontend/backend connection setup:** Frontend API requests now use same-origin `/api`; Vite development proxy forwards `/api`, `/admin`, and `/static` to Django, defaulting to localhost and allowing `NCD_BACKEND_URL` override for a separate backend laptop. Django/firewall settings remain untouched. The browser mock now intercepts the same-origin API path. README update and verification pending.
-- **Current frontend/backend connection setup:** Frontend requests use same-origin `/api`; Vite proxies `/api`, `/admin`, and `/static` to Django, defaulting to `127.0.0.1:8000` with a per-terminal `NCD_BACKEND_URL` override for a separate backend laptop. Removed the obsolete frontend `.env.example`; README includes the PowerShell setup and distinguishes backend target IP from the firewall's friend-client IP. Django, PostgreSQL, and firewall settings remain untouched. `npm run build` passed; all 10 browser checks passed on port 5173 using mocked fictional API responses. Live Django/Wi-Fi proxy connectivity was not tested; the health endpoint logged expected connection refusals while Django was not running.
-- **Provider access after migration:** Existing approved provider accounts now have verification status `pending`; they can sign in, but need a document approved in Django admin before full provider workspace access. Superusers retain clinic administration access.
-- **Prior verification baseline:** All 26 backend tests passed before the current provider-verification increment. The current frontend build, Django check, and migration consistency check passed. Configured PostgreSQL is now at migrations `0001`–`0010`; this increment changed the schema but no clinic records.
+- **Stack:** React, TypeScript, and Vite; Django REST Framework; PostgreSQL.
+- **State:** The agreed patient/provider demonstration workflows and current dashboard polish are implemented. The public README and project guide have been reorganized for GitHub readers.
+- **Boundary:** This is not a production clinical record system. Screening data remains neutral; no diagnosis, risk score, or treatment advice is provided.
 
-## Recent progress
+## Recent milestones
 
-| Date | Progress | Outcome |
-| 2026-11-28 | Vite config and smoke-test typing | Added documented `vite.config.js`; fixed patient/provider fixture types and included E2E sources in `npm run build` typechecking. Build passed and all 10 browser checks passed on port 5173. |
-| 2026-11-28 | Frontend/backend development proxy | Frontend calls same-origin `/api`; Vite proxies API, Django admin, and static requests to local Django or `NCD_BACKEND_URL`. Removed unused frontend `.env.example` and documented Windows PowerShell setup. Build passed and all 10 mocked browser checks passed; live LAN backend was not tested. |
-| 2026-11-28 | Patient appointment identification | Patient appointment list now shows provider name and specialty; fictional-data regression coverage added. Dashboard appointment section can be restored through its section manager. |
+| Date | Change | Outcome |
 | --- | --- | --- |
-| 2026-11-26 | Appointment workflows and privacy | Added provider dashboard request review, patient details, accept/decline, selected-provider notifications, provider/specialty selection, and scoped appointment APIs. |
-| 2026-11-26 | Multiple provider relationships | Patient membership derives from confirmed/completed appointments; accepting another specialist retains other provider relationships. Provider directories and admin provider lists follow these relationships. Removed the single-provider schema field that caused the missing-column HTTP 500. |
-| 2026-11-26 | Screening history | Added expandable full screening values. Pending appointment context shows screening type/date only and no diagnosis or clinical interpretation. |
-| 2026-11-26 | Dashboard and platform status | Patient appointment cards show provider and specialty. Shared status page uses concise platform availability language. |
-| 2026-11-26 | Admin account display | User and AccountProfile admin pages display email instead of the internal username, including selection labels and edit-page breadcrumbs. Internal unique usernames remain for same-email role accounts. |
-| 2026-11-26 | Verification and handoff | All 26 backend tests and frontend build pass. Django check and local service checks pass. User reports manual application checks are complete and working. Added an instructor-facing project guide. |
-| 2026-11-27 | Dashboard presentation | Refreshed patient and provider dashboards with responsive token-based cards, clearer appointment/follow-up hierarchy, specialty badges, expandable screening values, persisted provider metrics, section navigation, retry and action loading/error states. APIs and data-fetching contracts are unchanged. Frontend build and Django system check passed. |
-| 2026-11-27 | Dashboard navigation and public landing | Replaced provider dashboard hash links that collided with app route hashes with keyboard-accessible section scroll buttons. Refreshed guest landing hero, workflow overview, patient/provider entry points, and live platform availability indicator. Frontend build passed; no backend changes. |
-| 2026-11-27 | Provider verification | Added verification status and document models, file validation, authenticated owner/admin download, Django review/notes, provider status/upload UI, and server-side access gating. Migration `0010` applied. Frontend build, Django system check, SQLite migration consistency, and diff checks passed. |
-| 2026-11-27 | Specialist search and landing compactness | Added patient search over approved verified providers, supported condition-to-specialty aliases, provider selection into appointment requests, and compact full-width public landing sections. Frontend build, Django system check, and diff check passed. |
-| 2026-11-28 | Browser test tooling | Added `@playwright/test` as a frontend development-only dependency. Added local smoke coverage for responsive landing overflow, theme persistence, guest sign-in navigation, and patient specialist-to-booking selection using fictional mocked API responses. Installed Chromium and confirmed all 4 tests pass locally. |
-| 2026-11-28 | Dashboard preferences and provider upload guardrails | Added per-account dashboard hide/restore controls, responsive separation for theme/sign-out actions, provider upload declaration UI and server validation, and migration for the attestation timestamp. Requirements clarify presentation-only hiding and the limits of file checks. Added API regression coverage and browser scenarios for dashboard preferences, populated patient/provider dashboards, and upload declaration. `npm run build`, all 8 browser checks, focused provider document API test, Django/migration checks, and diff check passed; migration `0011` is applied. |
-| 2026-11-28 | Shared account header layout | Separated patient/provider/admin role navigation from identity, notification, theme, and sign-out controls in shared header markup, with a dedicated navigation row, compact identity capsule, and mobile action row. Moved Playwright's server to port `4173` after `5173` was occupied. `npm run build` passed and all 9 browser checks passed, including role-by-role layout checks across desktop/tablet/mobile widths. |
+| 2026-11-30 | Dashboard list length | Patient and provider lists use compact previews with accessible Show more/Show fewer controls. Records remain persisted. |
+| 2026-11-30 | Patient dashboard | Upcoming and recent appointments have separate full-width sections. Upcoming appointments include provider and timing details, and patients can respond to proposed times from the dashboard. |
+| 2026-11-30 | Appointment proposals | Providers can propose another time for a pending request. Patients can accept to confirm or decline while leaving the request pending. In-app notifications reflect the workflow. |
+| 2026-11-30 | Appointment timezone | Booking, proposals, displays, provider schedule grouping, and notification text use Asia/Kathmandu consistently. |
+| 2026-11-28 | Frontend/backend connection | Frontend uses same-origin `/api`; Vite proxies API, admin, and static requests to Django, with `NCD_BACKEND_URL` available for a separate backend computer. |
+| 2026-11-28 | Patient/provider dashboard review | Patient and provider worklists show appointment and follow-up information with role-appropriate actions and responsive layouts. |
+| 2026-11-27 | Provider verification | Provider enrollment and document review are controlled through Django admin, with server-side access gating. Migration `0010` added verification state. |
+| 2026-11-27 | Specialist search | Patients can search eligible providers and continue into appointment requests with a provider selected. |
+| 2026-11-30 | GitHub documentation | README, project guide, and this status page were reorganized with shorter sections, tables, and direct links. |
 
-## Verification and limits
+## Verification
 
-- From `backend`, using the root virtual environment and transient in-memory SQLite: `manage.py test core.tests --verbosity 1` — 26 tests passed in 130.215 seconds; Django system check had no issues. The temporary test database was destroyed.
-- The suite includes a focused Django admin page regression: User and AccountProfile lists, the User edit page, selection labels, and breadcrumbs use email; the internal username does not appear in the rendered admin content.
-- From `frontend`: `npm run build` — passed (`tsc` and Vite production build; 33 modules transformed).
-- Current landing/navigation polish: `npm run build` — passed (33 modules transformed); `git diff --check` — passed with line-ending normalization warnings. Browser visual review was unavailable because the Windows browser-control tool stopped on unsupported URL-policy enforcement.
-- From `backend`, transient SQLite: `manage.py check` — no issues; `manage.py makemigrations --check --dry-run` — no ungenerated migrations.
-- Before Priority 2, read-only `manage.py showmigrations core` against configured PostgreSQL showed `0001`–`0009` applied. Migration `0010_accountprofile_verification_status_providerdocument` was applied with `manage.py migrate core 0010`, then confirmed as applied by `manage.py showmigrations core` (`[X] 0010`).
-- Read-only local PowerShell GETs to Django health at `http://127.0.0.1:8000/api/health/` and Vite at `http://127.0.0.1:5173/` returned HTTP 200. These are health checks, not authenticated workflow tests.
-- The user reports they manually checked the application workflows and found them working. The assistant did not independently operate an authenticated browser session in the final verification.
-- The Playwright suite checks frontend flows against fictional mocked API responses; it does not replace the existing Django API tests or exercise PostgreSQL workflows. Migration `0011` added only the provider-document attestation timestamp; no clinic records were changed.
-- Browser visual review of the latest landing and provider verification screens was not performed; the Windows browser-control tool reported unsupported URL-policy enforcement.
-- For the specialist-search and landing compactness increment: `npm run build` passed (TypeScript and Vite; 35 modules transformed), backend `manage.py check` reported no issues, and `git diff --check` passed. Git printed line-ending normalization warnings only. Browser visual review was unavailable because Windows browser URL-policy enforcement is unsupported by the computer-control tool.
-- For local browser automation: `npm run test:e2e:install` installed Playwright Chromium. `npm run test:e2e` passed 4 tests: responsive landing overflow, theme persistence, specialist search-to-booking preselection, and patient sign-in navigation. API replies are intercepted with fictional test data, with no PostgreSQL or real credentials used. The sandboxed default run could not reach loopback; the same command passed with local loopback access enabled.
-- For this increment: `npm run build` passed (36 modules transformed); `npm run test:e2e` passed 8 tests covering landing breakpoints, theme persistence, guest sign-in entry, specialist-to-booking, populated patient/provider dashboards, dashboard section hide/restore, narrow provider header layout, and upload attestation UI. Focused `manage.py test core.tests.ClinicWorkflowRegressionTests.test_provider_document_upload_requires_provider_authentication_and_attestation --verbosity 1` passed; transient SQLite `manage.py check` and `makemigrations --check --dry-run` passed; `git diff --check` passed with Git line-ending normalization warnings. Migration `0011_providerdocument_attested_at` was applied and `manage.py showmigrations core` confirmed it applied. No full PostgreSQL workflow or genuine-document authenticity was tested.
-- For shared header layout: `npm run build` passed (36 modules transformed), and `npm run test:e2e` passed 9 checks. Header row separation and horizontal overflow were checked for patient, provider, and admin views at 390px, tablet widths, and desktop widths. The first test attempt could not start because port `5173` was occupied; Playwright now uses isolated local port `4173` and completed successfully.
+Latest recorded checks for the application changes:
 
-## Remaining work and open decisions
+- `npm run build` — passed.
+- `npm run test:e2e` — all 17 Playwright checks passed using fictional mocked API responses.
+- Focused appointment proposal backend regression — passed using transient in-memory SQLite.
+- Django `check` and `makemigrations --check --dry-run` — passed.
+- `git diff --check` — passed with Git line-ending normalization warnings.
 
-### New instructor requirements (2026-11-27)
+The Playwright suite does not exercise PostgreSQL or a live authenticated browser session. Live two-computer network access has not been verified.
 
-1. **Dashboard UI Enhancement** — Implemented in this increment. Responsive Patient and Provider dashboards use existing theme tokens, data-backed cards and metrics, specialty labels, expandable screening values, section navigation, retry states, and visible action loading/error states. No API or data-fetching behavior was changed. `npm run build`, Django system check, and `git diff --check` passed.
-2. **Provider Document Verification** — Implemented and migration `0010` applied. Uses local private storage, PDF/JPG/PNG validation (10 MB limit), admin review notes, and server-enforced workspace gating.
-3. **Patient Specialist Search & Selection** — New "Find a Specialist" page allowing patients to search by disease/condition/specialty; disease-to-specialty mapping; provider cards with booking integration; pre-selected provider in appointment request flow.
+## Open decisions and limits
 
-### Previously open decisions (remain unresolved)
+- Add clinical interpretation only if an instructor supplies an approved screening protocol and fields.
+- Review against the instructor rubric if one is provided.
+- Production hosting and deployment security are not configured.
+- Provider document file-format validation does not establish document authenticity; administrators review submissions.
 
-4. Instructor-provided screening protocol before any diagnosis, threshold, risk score, or treatment-advice behavior is considered.
-5. Instructor rubric review if one is provided.
-6. Whether deployment is required; hosting and production security configuration are not complete.
+## Next action
 
-The 10 Playwright scenarios cover frontend smoke flows with fictional mocked API replies, including populated dashboards, responsive layout, specialist booking, document declaration, and patient appointment provider/specialty display. A focused backend test covers unauthenticated, patient-role, missing-attestation, and accepted provider upload cases. No OCR or automated authenticity check is implemented; all validly formatted submissions remain pending until an administrator reviews the actual document.
-
-## Next recommended action
-
-The requested feature work is complete. For the planned private-Wi-Fi demonstration, ask the instructor to help bind Django to the private network and add only the friend laptop's IP to a private-profile Windows Firewall rule. Set `NCD_BACKEND_URL` to the backend laptop's private IP in the friend's Vite terminal. Keep PostgreSQL local, Windows Firewall enabled, and the app off public networks. Live two-laptop connectivity remains to be confirmed during that instructor-led setup.
+The requested demonstration scope is complete for now. If the instructor provides a rubric, screening protocol, or deployment requirement, use that input to define the next focused increment. No additional feature work is currently queued.
 
 ### Next Kilo Code prompt
 
-```text
-If starting a new chat/session, first read `AGENTS.md`, `docs/REQUIREMENTS.md`, and `docs/PROJECT_STATUS.md`. If continuing the same session with those docs current, proceed from that context and refresh only files that may have changed. Inspect relevant code before editing.
-
-Task: If asked to continue, provide a beginner-friendly checklist for the two-laptop private-Wi-Fi demonstration based on current README and settings. In a new chat/session read `AGENTS.md`, `docs/REQUIREMENTS.md`, and `docs/PROJECT_STATUS.md`; in this continuing session use current context and refresh only changed files. Do not inspect or print `.env` contents or credentials. Keep PostgreSQL private, Windows Firewall enabled, and the application off public networks. Use fictional demo data only. No feature or code changes unless explicitly requested.
-
-Acceptance criteria:
-- Give beginner-friendly, ordered steps for friend laptop, backend laptop, and private-Wi-Fi connection checks.
-- Keep PostgreSQL bound to localhost; keep Windows Firewall enabled with narrow private-network access only.
-- Use fictional demo accounts and never request or inspect `.env` values or credentials.
-- Do not expose the app publicly, use port forwarding, or introduce code changes unless the user asks.
-- Update `docs/PROJECT_STATUS.md` if code, configuration, or project structure changes; report exact checks and results.
-
-Constraints: use fictional data only; never inspect or print `.env` or credentials; no external integrations; no clinical decision behavior; do not loosen authentication or role/ownership checks. Do not add fictional photos, false availability, or fabricated provider counts.
-```
-
-
+> If starting a new chat/session, first read `AGENTS.md`, `docs/REQUIREMENTS.md`, and `docs/PROJECT_STATUS.md`. If continuing the same session and those files are current, proceed from that context and refresh only files that may have changed. Inspect the relevant existing code before editing. Implement one focused increment based on the instructor's newly provided requirement; do not expand the product beyond it. Keep the academic demonstration boundary, existing React/TypeScript/Vite and Django REST Framework stack, server-side authorization, and fictional-data rules. Immediately update `docs/PROJECT_STATUS.md` after any code, configuration, or project-structure change. Update `docs/REQUIREMENTS.md` only if the agreed product scope changes. Run only checks requested or needed to verify the change, report their exact results, and record blockers and the next action.

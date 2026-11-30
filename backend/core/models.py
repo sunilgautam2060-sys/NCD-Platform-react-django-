@@ -205,6 +205,7 @@ class Appointment(models.Model):
     id = models.BigAutoField(primary_key=True)
     patient = models.ForeignKey(Patient, on_delete=models.CASCADE, related_name='appointments')
     appointment_date = models.DateTimeField()
+    proposed_appointment_date = models.DateTimeField(null=True, blank=True)
     purpose = models.CharField(max_length=500, blank=True, default='')
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=REQUESTED)
     provider = models.ForeignKey(

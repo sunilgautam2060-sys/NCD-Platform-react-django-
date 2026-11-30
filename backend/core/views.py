@@ -424,6 +424,34 @@ class AppointmentViewSet(viewsets.ModelViewSet):
     serializer_class = AppointmentSerializer
     pagination_class = AppointmentPagination
 
+    @action(detail=True, methods=['post'], url_path='respond-to-proposal', permission_classes=[IsClinicAccount])
+    def respond_to_proposal(self, request, pk=None):
+        appointment = self.get_object()
+        if account_role(request.user) != AccountProfile.PATIENT or appointment.patient_id != linked_patient_id(request.user):
+            return Response({'detail': 'Only the requesting patient can respond to this proposed time.'}, status=status.HTTP_403_FORBIDDEN)
+        if appointment.status != Appointment.REQUESTED or not appointment.proposed_appointment_date:
+            return Response({'detail': 'There is no proposed time awaiting a response.'}, status=status.HTTP_400_BAD_REQUEST)
+        accept = request.data.get('accept')
+        if not isinstance(accept, bool):
+            return Response({'accept': 'Provide true to accept or false to decline.'}, status=status.HTTP_400_BAD_REQUEST)
+        proposed_date = appointment.proposed_appointment_date
+        provider = appointment.provider
+        if accept:
+            appointment.appointment_date = proposed_date
+            appointment.status = Appointment.CONFIRMED
+        appointment.proposed_appointment_date = None
+        appointment.save(update_fields=['appointment_date', 'status', 'proposed_appointment_date', 'updated_at'])
+        if provider:
+            decision = 'accepted' if accept else 'declined'
+            self._create_notification(
+                provider,
+                Notification.TYPE_APPOINTMENT_STATUS,
+                'Proposed Time Response',
+                f'{appointment.patient.name} {decision} the proposed appointment time.',
+                appointment=appointment,
+            )
+        return Response(self.get_serializer(appointment).data)
+
     def get_permissions(self):
         if self.action in ('create',):
             return [IsClinicAccount()]
@@ -511,7 +539,7 @@ class AppointmentViewSet(viewsets.ModelViewSet):
                     provider,
                     Notification.TYPE_APPOINTMENT_REQUEST,
                     'New Appointment Request',
-                    f'{patient.name} requested an appointment for {appointment.appointment_date.strftime("%B %d, %Y at %I:%M %p")}.',
+                    f'{patient.name} requested an appointment for {timezone.localtime(appointment.appointment_date).strftime("%B %d, %Y at %I:%M %p")}.',
                     appointment=appointment,
                 )
         elif role == AccountProfile.PROVIDER:
@@ -523,6 +551,7 @@ class AppointmentViewSet(viewsets.ModelViewSet):
         role = account_role(self.request.user)
         appointment = serializer.instance
         old_status = appointment.status
+        old_proposed_date = appointment.proposed_appointment_date
         
         if role == AccountProfile.PATIENT:
             if (
@@ -535,10 +564,31 @@ class AppointmentViewSet(viewsets.ModelViewSet):
                 })
         
         with transaction.atomic():
+            if serializer.validated_data.get('status', old_status) != Appointment.REQUESTED:
+                serializer.validated_data['proposed_appointment_date'] = None
+            if (
+                role == AccountProfile.PROVIDER
+                and serializer.validated_data.get('proposed_appointment_date')
+                and appointment.provider_id is None
+                and not self.request.user.is_superuser
+            ):
+                serializer.validated_data['provider'] = self.request.user
             appointment = serializer.save()
             new_status = appointment.status
 
             # Notify patient of appointment status change.
+            if appointment.proposed_appointment_date and appointment.proposed_appointment_date != old_proposed_date:
+                try:
+                    patient_user = appointment.patient.account_profile.user
+                    self._create_notification(
+                        patient_user,
+                        Notification.TYPE_APPOINTMENT_STATUS,
+                        'Alternative Appointment Time Suggested',
+                        f'Your provider suggested {timezone.localtime(appointment.proposed_appointment_date).strftime("%B %d, %Y at %I:%M %p")}. Review it in your appointments.',
+                        appointment=appointment,
+                    )
+                except (AttributeError, AccountProfile.DoesNotExist):
+                    pass
             if old_status != new_status and appointment.patient_id:
                 try:
                     patient_user = appointment.patient.account_profile.user
@@ -553,7 +603,7 @@ class AppointmentViewSet(viewsets.ModelViewSet):
                             patient_user,
                             Notification.TYPE_APPOINTMENT_STATUS,
                             'Appointment Status Updated',
-                            f'Your appointment for {appointment.appointment_date.strftime("%B %d, %Y at %I:%M %p")} has been {status_labels.get(new_status, new_status)}.',
+                            f'Your appointment for {timezone.localtime(appointment.appointment_date).strftime("%B %d, %Y at %I:%M %p")} has been {status_labels.get(new_status, new_status)}.',
                             appointment=appointment,
                         )
                 except (AttributeError, AccountProfile.DoesNotExist):

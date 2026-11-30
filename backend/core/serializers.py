@@ -303,7 +303,7 @@ class AppointmentSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Appointment
-        fields = ['id', 'patient', 'patient_name', 'patient_screening_history', 'appointment_date', 'purpose', 'status', 'provider', 'provider_name', 'provider_specialty', 'created_at', 'updated_at']
+        fields = ['id', 'patient', 'patient_name', 'patient_screening_history', 'appointment_date', 'proposed_appointment_date', 'purpose', 'status', 'provider', 'provider_name', 'provider_specialty', 'created_at', 'updated_at']
         read_only_fields = ['id', 'patient', 'created_at', 'updated_at']
 
     def get_patient_screening_history(self, appointment):
@@ -339,6 +339,7 @@ class AppointmentSerializer(serializers.ModelSerializer):
         request = self.context.get('request')
         if request and account_role(request.user) == AccountProfile.PATIENT and self.instance is not None:
             fields['appointment_date'].read_only = True
+            fields['proposed_appointment_date'].read_only = True
             fields['purpose'].read_only = True
             fields['provider'].read_only = True
         return fields
@@ -347,6 +348,14 @@ class AppointmentSerializer(serializers.ModelSerializer):
         from django.utils import timezone
         if value and value < timezone.now():
             raise serializers.ValidationError('Appointment date cannot be in the past.')
+        return value
+
+    def validate_proposed_appointment_date(self, value):
+        from django.utils import timezone
+        if value and value < timezone.now():
+            raise serializers.ValidationError('Proposed appointment time cannot be in the past.')
+        if self.instance and self.instance.status != Appointment.REQUESTED:
+            raise serializers.ValidationError('Only pending requests can receive a proposed time.')
         return value
 
     def validate(self, attrs):

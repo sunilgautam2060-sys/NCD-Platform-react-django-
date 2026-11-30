@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { createAppointment, getProviders } from '../services/api';
 import type { AppointmentCreate, ProviderOption } from '../services/api';
+import { clinicDateTimeInputToIso, toClinicDateTimeInput } from '../utils/clinicTime';
 
 export function AppointmentRequest({ onSuccess, initialProviderId = null }: { onSuccess?: () => void; initialProviderId?: number | null }) {
   const [formData, setFormData] = useState<AppointmentCreate>({
@@ -32,7 +33,7 @@ export function AppointmentRequest({ onSuccess, initialProviderId = null }: { on
     if (!formData.appointment_date) {
       newErrors.appointment_date = 'Appointment date and time is required';
     } else {
-      const apptDate = new Date(formData.appointment_date);
+      const apptDate = new Date(clinicDateTimeInputToIso(formData.appointment_date));
       if (apptDate < new Date()) {
         newErrors.appointment_date = 'Appointment cannot be in the past';
       }
@@ -50,7 +51,10 @@ export function AppointmentRequest({ onSuccess, initialProviderId = null }: { on
     setSuccess(false);
 
     try {
-      await createAppointment(formData);
+      await createAppointment({
+        ...formData,
+        appointment_date: clinicDateTimeInputToIso(formData.appointment_date),
+      });
       setSuccess(true);
       setFormData({ appointment_date: '', purpose: '', provider: null });
       setTimeout(() => onSuccess?.(), 1500);
@@ -69,9 +73,7 @@ export function AppointmentRequest({ onSuccess, initialProviderId = null }: { on
     }
   };
 
-  const now = new Date();
-  now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
-  const minDateTime = now.toISOString().slice(0, 16);
+  const minDateTime = toClinicDateTimeInput();
 
   return (
     <div className="form-card" style={{ maxWidth: '640px', margin: '0 auto' }}>

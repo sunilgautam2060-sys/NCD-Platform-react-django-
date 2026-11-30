@@ -1,54 +1,34 @@
-# Digital NCD Clinic Platform — Project Guide
+# Project Guide
 
-## Project status
+This guide summarizes the demonstration workflows and how to review the project. For installation and local run commands, start with the [README](../README.md).
 
-The agreed feature scope for the single-clinic academic demonstration is complete. The user reports manually checking the application's visible workflows and finding them functional. The assistant also ran the backend regression suite and frontend production build; see [PROJECT_STATUS.md](PROJECT_STATUS.md) for exact checks and limits.
+## What the platform supports
 
-This is a demonstration application, not a production clinical record system. Screening records are neutral observations and do not provide diagnoses, risk scores, thresholds, or treatment advice.
+The Digital NCD Clinic Platform is an academic, single-clinic web application for patient and provider workflows. It uses fictional data for demonstration and does not provide diagnoses, risk scores, or treatment advice.
 
-## How the workflow works
+| Role | Main tasks |
+| --- | --- |
+| Patient | Find a specialist, request appointments, review appointment and screening history, respond to proposed appointment times, and read notifications. |
+| Provider | Review appointment requests, accept or decline them, suggest another time, manage patient records, capture neutral screening observations, and track follow-ups. |
+| Clinic administrator | Review provider enrollment and verification requests through Django admin. |
 
-1. **Guest access:** The landing page directs patients and providers to their role-specific sign-in or registration flow.
-2. **Patient account:** Patient registration creates an account linked to one patient profile. Patients can review their own appointments, screening history, and follow-up information.
-3. **Choose a specialist:** When requesting an appointment, the patient selects an active approved provider from a list showing the provider's name and specialty. A patient can request appointments with multiple specialists by submitting separate requests.
-4. **Provider review:** A selected provider receives the appointment request. The provider dashboard shows the request and patient details, including screening history by type and date. Pending review does not expose screening values or label history as a diagnosis.
-5. **Acceptance and patient relationship:** When the provider accepts, the appointment is persisted as confirmed and associates the patient with that provider. The relationship is derived from confirmed/completed appointments, so another provider can also accept a separate request without removing the first provider relationship.
-6. **Provider patient list:** A provider's patient directory contains patients who have a confirmed or completed appointment with that provider. The provider can view and manage their accepted patients' records and screenings. Appointment and patient access are scoped on the server.
-7. **Admin oversight:** A superuser uses Django admin and the provider workspace. Admin patient lists include every patient and the associated provider names. User and AccountProfile admin lists display email as the account identifier. If two role accounts share an email, Django retains a unique internal username; sign-in and admin display use the email.
-8. **Screening and follow-up:** Providers capture dated screening types and neutral recorded values. Long screening values expand in the history view. Follow-up state is stored and reflected in patient/provider dashboards and notifications.
-9. **Notifications, settings, and system status:** Notifications are persisted and account-scoped. Settings update permitted profile/password preferences. System status is a shared platform availability summary, so it is the same for all accounts; it is not personal account status.
+## Appointment flow
 
-## Local development
+1. A patient requests an appointment with an eligible provider.
+2. The provider accepts or declines the request, or proposes a different time.
+3. If a different time is proposed, the patient accepts or declines it. Acceptance confirms the appointment at the proposed time; declining leaves the original request pending.
+4. Both dashboards show appointment status and timing. Appointment times use the clinic timezone, Asia/Kathmandu.
 
-Follow the installation and startup instructions in the repository [README](../README.md). In summary, start Django from `backend` and Vite from `frontend`; each runs independently.
+## Data and access boundaries
 
-To run the backend suite safely against a temporary SQLite test database in Windows PowerShell, from `backend`:
+- Patient and provider data APIs require authentication and enforce role and ownership checks on the server.
+- Dashboard hide controls are personal presentation preferences; they do not delete records.
+- Screening entries are neutral observations. No clinical interpretation is included.
+- Provider document format checks do not prove authenticity. Administrators review submitted documents.
+- Production deployment is outside the current demonstration scope.
 
-```powershell
-$env:DB_ENGINE='django.db.backends.sqlite3'
-$env:DB_NAME=':memory:'
-$env:DJANGO_DEBUG='True'
-..\venv\Scripts\python.exe manage.py test core.tests --verbosity 1
-```
+## Verification snapshot
 
-To create the frontend production bundle, from `frontend`:
+The latest recorded checks include a successful frontend production build, 17 Playwright checks using fictional mocked API responses, a focused appointment-proposal backend regression on transient SQLite, Django system checks, and migration consistency checks. These checks do not represent a live authenticated browser session against PostgreSQL.
 
-```powershell
-npm run build
-```
-
-Do not enter real patient data into the demonstration environment. Never commit local `.env` files or credentials.
-
-## Verification summary
-
-- Backend regression suite: 26 tests passed using transient in-memory SQLite, including provider/patient access rules, multiple provider relationships, notifications, and the email-first admin display.
-- Frontend TypeScript/Vite production build: passed.
-- Django system check: no issues.
-- Local Django health and Vite home requests: HTTP 200; these are service checks, not authenticated workflow tests.
-- The user reports manually checking the visible application flows. No assistant-observed authenticated browser session or Playwright suite is claimed.
-
-## Decisions outside the completed demo scope
-
-- **Clinical protocol:** The instructor must supply the source, fields, eligible population, thresholds, and approved wording before clinical interpretation is considered.
-- **Deployment:** Hosting was not selected. A public deployment requires production secrets, explicit allowed hosts, environment-specific CORS/CSRF, HTTPS, secure cookies, and deployment verification.
-- **Instructor rubric:** Use the instructor's rubric, if supplied, for any final presentation-specific changes.
+See [Project Status](PROJECT_STATUS.md) for the latest implementation notes, exact verification history, open decisions, and handoff prompt.

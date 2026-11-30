@@ -2322,12 +2322,6 @@ button:disabled {
   flex: 0 0 auto;
 }
 
-.patient-appointment-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-5);
-}
-
 .dashboard-card {
   min-width: 0;
   border: 1px solid var(--color-border);
@@ -2336,16 +2330,70 @@ button:disabled {
   box-shadow: var(--shadow-card);
 }
 
-.patient-next-appointment {
+.patient-upcoming-section {
   border-top: 3px solid var(--color-brand);
 }
 
-.patient-next-appointment.is-featured {
-  background: linear-gradient(155deg, var(--color-brand-soft), var(--color-surface) 62%);
+.patient-upcoming-list {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: 0;
 }
 
-.patient-appointment-grid > .dashboard-card {
-  padding: var(--space-6);
+.patient-upcoming-item {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  padding: var(--space-4);
+  background: var(--color-surface);
+}
+
+.patient-upcoming-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.patient-upcoming-heading .patient-appointment-date {
+  margin: 0;
+  font-size: var(--font-size-base);
+}
+
+.patient-upcoming-time {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.patient-upcoming-time > span {
+  color: var(--color-ink-subtle);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+}
+
+.patient-upcoming-item .dashboard-detail-list {
+  margin-top: 0;
+}
+
+.patient-proposal-response {
+  display: grid;
+  gap: var(--space-2);
+  border-left: 3px solid var(--color-brand);
+  border-radius: var(--radius-md);
+  padding: var(--space-3);
+  background: var(--color-brand-soft);
+}
+
+.patient-proposal-response p {
+  margin: 0;
+  color: var(--color-ink);
+  font-size: var(--font-size-sm);
+}
+
+.patient-proposal-response .row-actions {
+  flex-wrap: wrap;
 }
 
 .dashboard-card-heading,
@@ -2677,6 +2725,19 @@ button:disabled {
   width: 100%;
 }
 
+.provider-appointment-card .appointment-proposal-form {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border);
+}
+
+.provider-appointment-card .appointment-proposal-form .form-input {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
 .provider-appointment-card .row-actions {
   display: flex;
   flex-wrap: wrap;
@@ -2748,14 +2809,13 @@ button:disabled {
     gap: var(--space-3) var(--space-5);
   }
 
-  .patient-appointment-grid {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-4);
-  }
-
-  .patient-appointment-grid > .dashboard-card,
   .dashboard-section-card {
     padding: var(--space-4);
+  }
+
+  .patient-proposal-response .row-actions > button {
+    flex: 1 1 100%;
+    min-height: 40px;
   }
 
   .dashboard-section-card > .dashboard-section-header {
@@ -2802,7 +2862,8 @@ button:disabled {
 
   .provider-appointment-card .appointment-request-actions,
   .provider-appointment-card .row-actions,
-  .provider-appointment-card .row-actions button {
+  .provider-appointment-card .row-actions button,
+  .provider-appointment-card .appointment-proposal-form .form-input {
     width: 100%;
   }
 
@@ -3526,8 +3587,39 @@ button:disabled {
   font-size: var(--font-size-xs);
 }
 
-.patient-appointment-grid > .dashboard-hide-section {
-  grid-column: 1 / -1;
+.dashboard-overflow {
+  margin-top: var(--space-3);
+  border-top: 1px solid var(--color-border);
+  padding-top: var(--space-2);
+}
+
+.dashboard-overflow > summary {
+  width: fit-content;
+  padding: var(--space-2) 0;
+  color: var(--color-brand);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  cursor: pointer;
+}
+
+.dashboard-overflow > summary:hover {
+  color: var(--color-brand);
+  text-decoration: underline;
+}
+
+.dashboard-overflow-collapse-label,
+.dashboard-overflow[open] .dashboard-overflow-expand-label {
+  display: none;
+}
+
+.dashboard-overflow[open] .dashboard-overflow-collapse-label {
+  display: inline;
+}
+
+.dashboard-overflow-items {
+  display: grid;
+  gap: var(--space-3);
+  padding-top: var(--space-2);
 }
 
 .provider-document-attestation {

@@ -93,6 +93,7 @@ Stage these as their workflows become available:
 - Persist patient, date/time, short neutral purpose/note, status, timestamps, and provider assignment as needed.
 - Patient requests should let the patient choose from clinic-configured provider/specialty options when available, alongside date/time and an optional neutral purpose. Available choices must reflect persisted clinic/provider data; do not invent specialties or turn the form into a diagnostic tool. If no eligible choice is configured, make the unassigned-request behavior clear.
 - Support patient request and status visibility, and provider review/status management.
+- Providers may propose an alternate date/time for a pending request; the patient can accept the proposal to confirm at that time or decline it while leaving the original request pending. Proposals and responses are persisted and surfaced through in-app notifications.
 - Scope provider appointment list, search, detail, and dashboard results to appointments assigned to the signed-in provider. Unassigned requests remain visible to the active approved provider pool; superusers retain clinic-wide administrative visibility.
 - Accepting an appointment associates the patient with that provider while retaining accepted relationships with other providers. A provider may see existing screening types and dates in the details for a request assigned to that provider, but those records must not be represented as diagnoses.
 - Route a request notification only to the patient-selected provider. If no provider was selected, notify all active, approved providers; never notify pending or inactive provider accounts.
@@ -102,10 +103,14 @@ Stage these as their workflows become available:
 
 ### Dashboards and follow-up
 
-- Patient dashboard shows a next/upcoming appointment with the booked provider's name and specialty where selected, recent appointment with provider details where available, personal follow-up items, and relevant screening history.
+- Patient dashboard lists all upcoming requested and confirmed appointments with date/time, provider and specialty where assigned, status, and purpose. A patient can accept or decline a provider-proposed alternate time directly from this list. The dashboard also shows the most recent appointment, personal follow-up items, and relevant screening history.
+- Show the upcoming list and recent appointment in separate full-width dashboard sections so a long upcoming list does not create an uneven side-by-side layout.
+- Keep long patient/provider dashboard lists compact by showing a small preview first with an accessible show-more control and remaining-item count; all records remain reachable in the expanded list or existing record page. Pending actions are ordered before routine future entries.
+- Preserve appointment, screening, and follow-up history. Use persisted cancellation, decline, or completion statuses for workflow changes; dashboard hiding and compact previews must not delete records.
 - System status is shared platform availability information, not account-specific data. Present a concise, user-facing availability state and avoid internal service names, database connection details, or machine-local URLs.
 - Provider dashboard shows pending appointment requests with patient details available on demand, and lets providers confirm or decline requests there. Confirm and decline update persisted appointment status and notify the patient; declined requests use the existing cancelled status.
 - Provider dashboard shows today's, upcoming, and recent appointments, plus a clinic follow-up worklist.
+- Provider dashboard's Today and Upcoming sections show scheduled confirmed appointments only; pending requests remain in the request review section.
 - Group follow-ups as overdue, due today, or upcoming only from stored dates. Do not imply medical urgency or completion from date grouping.
 - Dashboard counts come from persisted API data, and cards lead to the related record or workflow.
 

@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
-import { getPatients, getAppointments, getPatient, getScreenings, updateAppointment, updateScreening } from '../services/api';
+import { getPatients, getAllAppointments, getPatient, getScreenings, updateAppointment, updateScreening } from '../services/api';
 import type { Appointment, Patient, Screening, ScreeningType, ProviderVerificationStatus } from '../services/api';
-import { DashboardSectionManager, HideDashboardSectionButton, useDashboardPanels } from './DashboardSections';
+import { DashboardOverflow, DashboardSectionManager, HideDashboardSectionButton, useDashboardPanels } from './DashboardSections';
+import { clinicDateKey, clinicDateTimeInputToIso, formatClinicDateTime } from '../utils/clinicTime';
 
 const providerDashboardPanels = [
   { id: 'requests', label: 'appointment requests' },
@@ -34,6 +35,7 @@ export function ProviderDashboard({ providerId, onViewPatient, verificationStatu
   const [expandedPatientId, setExpandedPatientId] = useState<number | null>(null);
   const [patientDetailsLoadingId, setPatientDetailsLoadingId] = useState<number | null>(null);
   const [appointmentUpdatingId, setAppointmentUpdatingId] = useState<number | null>(null);
+  const [proposedTimes, setProposedTimes] = useState<Record<number, string>>({});
   const [followUpUpdatingId, setFollowUpUpdatingId] = useState<number | null>(null);
   const [followUpActionError, setFollowUpActionError] = useState<string | null>(null);
   const [appointmentActionError, setAppointmentActionError] = useState<string | null>(null);
@@ -42,34 +44,25 @@ export function ProviderDashboard({ providerId, onViewPatient, verificationStatu
     setLoading(true);
     setError(null);
     try {
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
+      const today = clinicDateKey(new Date());
 
-      const [apptRes, patientsRes] = await Promise.all([
-        getAppointments({ page_size: 100 }),
+      const [allAppointments, patientsRes] = await Promise.all([
+        getAllAppointments(),
         getPatients({ page_size: 100 }),
       ]);
-      
-      const allAppointments = apptRes.results;
       
       const requests = allAppointments.filter(a => a.status === 'requested')
         .sort((a, b) => new Date(a.appointment_date).getTime() - new Date(b.appointment_date).getTime());
       const todayApps = allAppointments.filter(a => {
-        const apptDate = new Date(a.appointment_date);
-        apptDate.setHours(0, 0, 0, 0);
-        return apptDate.getTime() === today.getTime() && a.status !== 'requested';
+        return clinicDateKey(a.appointment_date) === today && a.status === 'confirmed';
       });
       
       const upcomingApps = allAppointments.filter(a => {
-        const apptDate = new Date(a.appointment_date);
-        apptDate.setHours(0, 0, 0, 0);
-        return apptDate > today && a.status === 'confirmed';
+        return clinicDateKey(a.appointment_date) > today && a.status === 'confirmed';
       }).sort((a, b) => new Date(a.appointment_date).getTime() - new Date(b.appointment_date).getTime());
       
       const recentApps = allAppointments.filter(a => {
-        const apptDate = new Date(a.appointment_date);
-        apptDate.setHours(0, 0, 0, 0);
-        return a.status !== 'requested' && (apptDate < today || ['completed', 'cancelled'].includes(a.status));
+        return a.status !== 'requested' && (clinicDateKey(a.appointment_date) < today || ['completed', 'cancelled'].includes(a.status));
       }).sort((a, b) => new Date(b.appointment_date).getTime() - new Date(a.appointment_date).getTime());
 
       setAppointmentRequests(requests);
@@ -117,6 +110,21 @@ export function ProviderDashboard({ providerId, onViewPatient, verificationStatu
     }
   };
 
+  const handleProposeTime = async (appointmentId: number) => {
+    const localTime = proposedTimes[appointmentId];
+    if (!localTime) return;
+    setAppointmentUpdatingId(appointmentId);
+    setAppointmentActionError(null);
+    try {
+      await updateAppointment(appointmentId, { proposed_appointment_date: clinicDateTimeInputToIso(localTime) });
+      await loadData();
+    } catch (err) {
+      setAppointmentActionError(err instanceof Error ? err.message : 'Could not suggest this time. Please try again.');
+    } finally {
+      setAppointmentUpdatingId(null);
+    }
+  };
+
   const togglePatientDetails = async (patientId: number) => {
     if (expandedPatientId === patientId) {
       setExpandedPatientId(null);
@@ -136,8 +144,27 @@ export function ProviderDashboard({ providerId, onViewPatient, verificationStatu
   };
 
   const formatDate = (dateStr: string) => new Date(dateStr).toLocaleDateString();
-  const formatDateTime = (dateStr: string) => new Date(dateStr).toLocaleString();
+  const formatDateTime = (dateStr: string) => formatClinicDateTime(dateStr);
   const formatPatientDate = (dateStr: string) => new Date(`${dateStr}T00:00:00`).toLocaleDateString();
+
+  const renderProviderFollowUp = (screening: Screening) => {
+    const followUpStatus = getFollowUpStatus(screening);
+    const statusLabel = followUpStatus === 'due-today' ? 'Due Today' : followUpStatus === 'overdue' ? 'Overdue' : 'Upcoming';
+    return (
+      <article key={screening.id} className="follow-up-item dashboard-followup-item">
+        <div className="follow-up-item-info">
+          <div className="follow-up-item-type">{screening.patient_name} — {screening.follow_up_note || 'Screening follow-up'}</div>
+          <div className="follow-up-item-date">Due: {screening.follow_up_date ? formatDate(screening.follow_up_date) : 'TBD'}</div>
+        </div>
+        <div className="follow-up-item-actions">
+          <span className={`status-badge ${followUpStatus}`}>{statusLabel}</span>
+          <button type="button" className="primary-button" onClick={() => void handleFollowUpComplete(screening.id, screening.patient)} disabled={followUpUpdatingId === screening.id} aria-busy={followUpUpdatingId === screening.id}>
+            {followUpUpdatingId === screening.id ? 'Saving…' : 'Mark complete'}
+          </button>
+        </div>
+      </article>
+    );
+  };
 
   const getFollowUpStatus = (screening: Screening): 'overdue' | 'due-today' | 'upcoming' => {
     if (!screening.follow_up_date) return 'upcoming';
@@ -200,21 +227,22 @@ export function ProviderDashboard({ providerId, onViewPatient, verificationStatu
     String(appointment.id),
   ].some((value) => value.toLocaleLowerCase().includes(normalizedAppointmentSearch)));
 
-  const renderAppointmentList = (appointments: Appointment[], emptyMessage: string) => {
+  const renderAppointmentList = (appointments: Appointment[], emptyMessage: string, previewLimit = 5, itemLabel = 'appointment') => {
     if (appointments.length === 0) {
       return <div className="state-empty" style={{ padding: '2rem' }}><p>{emptyMessage}</p></div>;
     }
-    return (
+    const renderCards = (items: Appointment[]) => (
       <div>
-        {appointments.map(a => (
+        {items.map(a => (
           <article key={a.id} className={`appointment-list-item provider-appointment-card${a.status === 'requested' ? ' is-request' : ''}`}>
             <div className="appointment-list-item-info">
               <div className="appointment-list-item-patient">{a.patient_name}</div>
               <div className="appointment-list-item-meta">
-                <span><strong>Date:</strong> {formatDateTime(a.appointment_date)}</span>
+                <span><strong>{a.proposed_appointment_date ? 'Requested time:' : 'Date:'}</strong> {formatDateTime(a.appointment_date)}</span>
                 <span><strong>Status:</strong> <span className={`status-badge ${a.status}`}>{a.status}</span></span>
                 <span><strong>Purpose:</strong> {a.purpose || 'Not specified'}</span>
                 {a.provider_specialty && <span className="specialty-badge">{a.provider_specialty}</span>}
+                {a.proposed_appointment_date && <span><strong>Suggested time:</strong> {formatDateTime(a.proposed_appointment_date)} · Awaiting patient response</span>}
               </div>
               {a.status === 'requested' && (
                 <div className="appointment-request-details">
@@ -259,11 +287,26 @@ export function ProviderDashboard({ providerId, onViewPatient, verificationStatu
                       {appointmentUpdatingId === a.id ? 'Saving…' : 'Decline'}
                     </button>
                   </div>
+                  <form className="appointment-proposal-form" onSubmit={(event) => { event.preventDefault(); void handleProposeTime(a.id); }}>
+                    <label className="form-label" htmlFor={`proposed-time-${a.id}`}>Suggest another time</label>
+                    <div className="row-actions">
+                      <input className="form-input" id={`proposed-time-${a.id}`} type="datetime-local" value={proposedTimes[a.id] || ''} onChange={(event) => setProposedTimes(current => ({ ...current, [a.id]: event.target.value }))} disabled={appointmentUpdatingId === a.id} />
+                      <button type="submit" className="secondary-button" disabled={!proposedTimes[a.id] || appointmentUpdatingId === a.id}>{appointmentUpdatingId === a.id ? 'Saving…' : 'Send suggested time'}</button>
+                    </div>
+                  </form>
                 </div>
               ) : <span className={`status-badge ${a.status}`}>{a.status}</span>}
             </div>
           </article>
         ))}
+      </div>
+    );
+    return (
+      <div>
+        {renderCards(appointments.slice(0, previewLimit))}
+        <DashboardOverflow count={appointments.length - previewLimit} itemLabel={itemLabel}>
+          {renderCards(appointments.slice(previewLimit))}
+        </DashboardOverflow>
       </div>
     );
   };
@@ -297,7 +340,7 @@ export function ProviderDashboard({ providerId, onViewPatient, verificationStatu
           <div><p className="dashboard-eyebrow">Needs review</p><h2 id="appointment-requests-title" className="dashboard-section-title">Appointment requests</h2></div>
           <span className="dashboard-section-count">{appointmentRequests.length} pending</span>
         </div>
-        {renderAppointmentList(appointmentRequests, 'No appointment requests need review.')}
+        {renderAppointmentList(appointmentRequests, 'No appointment requests need review.', 3, 'request')}
         <HideDashboardSectionButton label="appointment requests" onClick={() => setPanelVisible('requests', false)} />
       </section>}
 
@@ -348,78 +391,24 @@ export function ProviderDashboard({ providerId, onViewPatient, verificationStatu
             {visibleFollowUpGroups.overdue.length > 0 && (
               <div className="follow-up-group">
                 <div className="follow-up-group-label overdue">Overdue ({visibleFollowUpGroups.overdue.length})</div>
-                {visibleFollowUpGroups.overdue.map(s => (
-                  <article key={s.id} className="follow-up-item dashboard-followup-item">
-                    <div className="follow-up-item-info">
-                      <div className="follow-up-item-type">{s.patient_name} — {s.follow_up_note || 'Screening follow-up'}</div>
-                      <div className="follow-up-item-date">Due: {s.follow_up_date ? formatDate(s.follow_up_date) : 'TBD'}</div>
-                    </div>
-                    <div className="follow-up-item-actions">
-                      <span className="status-badge overdue">Overdue</span>
-                      <button
-                        type="button"
-                        className="primary-button"
-                        onClick={() => handleFollowUpComplete(s.id, s.patient)}
-                        disabled={followUpUpdatingId === s.id}
-                        aria-busy={followUpUpdatingId === s.id}
-                      >
-                        {followUpUpdatingId === s.id ? 'Saving…' : 'Mark complete'}
-                      </button>
-                    </div>
-                  </article>
-                ))}
+                {visibleFollowUpGroups.overdue.slice(0, 5).map(renderProviderFollowUp)}
+                <DashboardOverflow count={visibleFollowUpGroups.overdue.length - 5} itemLabel="follow-up">{visibleFollowUpGroups.overdue.slice(5).map(renderProviderFollowUp)}</DashboardOverflow>
               </div>
             )}
             
             {visibleFollowUpGroups['due-today'].length > 0 && (
               <div className="follow-up-group">
                 <div className="follow-up-group-label due-today">Due Today ({visibleFollowUpGroups['due-today'].length})</div>
-                {visibleFollowUpGroups['due-today'].map(s => (
-                  <article key={s.id} className="follow-up-item dashboard-followup-item">
-                    <div className="follow-up-item-info">
-                      <div className="follow-up-item-type">{s.patient_name} — {s.follow_up_note || 'Screening follow-up'}</div>
-                      <div className="follow-up-item-date">Due: {s.follow_up_date ? formatDate(s.follow_up_date) : 'TBD'}</div>
-                    </div>
-                    <div className="follow-up-item-actions">
-                      <span className="status-badge due-today">Due Today</span>
-                      <button
-                        type="button"
-                        className="primary-button"
-                        onClick={() => handleFollowUpComplete(s.id, s.patient)}
-                        disabled={followUpUpdatingId === s.id}
-                        aria-busy={followUpUpdatingId === s.id}
-                      >
-                        {followUpUpdatingId === s.id ? 'Saving…' : 'Mark complete'}
-                      </button>
-                    </div>
-                  </article>
-                ))}
+                {visibleFollowUpGroups['due-today'].slice(0, 5).map(renderProviderFollowUp)}
+                <DashboardOverflow count={visibleFollowUpGroups['due-today'].length - 5} itemLabel="follow-up">{visibleFollowUpGroups['due-today'].slice(5).map(renderProviderFollowUp)}</DashboardOverflow>
               </div>
             )}
             
             {visibleFollowUpGroups.upcoming.length > 0 && (
               <div className="follow-up-group">
                 <div className="follow-up-group-label upcoming">Upcoming ({visibleFollowUpGroups.upcoming.length})</div>
-                {visibleFollowUpGroups.upcoming.map(s => (
-                  <article key={s.id} className="follow-up-item dashboard-followup-item">
-                    <div className="follow-up-item-info">
-                      <div className="follow-up-item-type">{s.patient_name} — {s.follow_up_note || 'Screening follow-up'}</div>
-                      <div className="follow-up-item-date">Due: {s.follow_up_date ? formatDate(s.follow_up_date) : 'TBD'}</div>
-                    </div>
-                    <div className="follow-up-item-actions">
-                      <span className="status-badge upcoming">Upcoming</span>
-                      <button
-                        type="button"
-                        className="primary-button"
-                        onClick={() => handleFollowUpComplete(s.id, s.patient)}
-                        disabled={followUpUpdatingId === s.id}
-                        aria-busy={followUpUpdatingId === s.id}
-                      >
-                        {followUpUpdatingId === s.id ? 'Saving…' : 'Mark complete'}
-                      </button>
-                    </div>
-                  </article>
-                ))}
+                {visibleFollowUpGroups.upcoming.slice(0, 5).map(renderProviderFollowUp)}
+                <DashboardOverflow count={visibleFollowUpGroups.upcoming.length - 5} itemLabel="follow-up">{visibleFollowUpGroups.upcoming.slice(5).map(renderProviderFollowUp)}</DashboardOverflow>
               </div>
             )}
           </>

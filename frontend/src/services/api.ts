@@ -141,6 +141,7 @@ export interface Appointment {
   patient_name: string;
   patient_screening_history: { screening_date: string; screening_type: ScreeningType }[];
   appointment_date: string;
+  proposed_appointment_date: string | null;
   purpose: string;
   status: AppointmentStatus;
   provider: number | null;
@@ -163,6 +164,7 @@ export interface AppointmentUpdate {
   purpose?: string;
   status?: AppointmentStatus;
   provider?: number | null;
+  proposed_appointment_date?: string | null;
 }
 
 export interface AppointmentQueryParams {
@@ -413,6 +415,17 @@ export async function getAppointments(params?: AppointmentQueryParams): Promise<
   return apiGet<PaginatedResponse<Appointment>>('/appointments/', params as Record<string, string | number>);
 }
 
+export async function getAllAppointments(params?: Omit<AppointmentQueryParams, 'page'>): Promise<Appointment[]> {
+  const appointments: Appointment[] = [];
+  let page = 1;
+  while (true) {
+    const response = await getAppointments({ ...params, page, page_size: 100 });
+    appointments.push(...response.results);
+    if (!response.next) return appointments;
+    page += 1;
+  }
+}
+
 export async function getAppointment(id: number): Promise<Appointment> {
   return apiGet<Appointment>(`/appointments/${id}/`);
 }
@@ -423,6 +436,10 @@ export async function createAppointment(data: AppointmentCreate): Promise<Appoin
 
 export async function updateAppointment(id: number, data: AppointmentUpdate): Promise<Appointment> {
   return apiPatch<Appointment>(`/appointments/${id}/`, data);
+}
+
+export async function respondToAppointmentProposal(id: number, accept: boolean): Promise<Appointment> {
+  return apiPost<Appointment>(`/appointments/${id}/respond-to-proposal/`, { accept });
 }
 
 export async function deleteAppointment(id: number): Promise<void> {

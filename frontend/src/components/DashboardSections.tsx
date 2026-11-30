@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import type { ReactNode } from 'react';
 
 export interface DashboardPanel {
   id: string;
@@ -81,4 +82,18 @@ export function DashboardSectionManager({
 
 export function HideDashboardSectionButton({ label, onClick }: { label: string; onClick: () => void }) {
   return <button type="button" className="text-button dashboard-hide-section" onClick={onClick}>Hide {label} from dashboard</button>;
+}
+
+export function DashboardOverflow({ count, itemLabel, children }: { count: number; itemLabel: string; children: ReactNode }) {
+  if (count <= 0) return null;
+  const label = count === 1 ? itemLabel : `${itemLabel}s`;
+  return (
+    <details className="dashboard-overflow">
+      <summary>
+        <span className="dashboard-overflow-expand-label">Show {count} more {label}</span>
+        <span className="dashboard-overflow-collapse-label">Show fewer</span>
+      </summary>
+      <div className="dashboard-overflow-items">{children}</div>
+    </details>
+  );
 }
