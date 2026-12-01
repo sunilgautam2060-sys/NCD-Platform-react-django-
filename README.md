@@ -88,7 +88,7 @@ npm install
 npm run dev
 ```
 
-Open `http://127.0.0.1:5173/`. During development, Vite forwards `/api`, `/admin`, and `/static` requests to Django at `http://127.0.0.1:8000`.
+Open `http://127.0.0.1:5000/`. During development, Vite forwards `/api`, `/admin`, and `/static` requests to Django at `http://127.0.0.1:8000`.
 
 The frontend and backend run independently. The Vite proxy is for local development; production hosting must route frontend and API requests separately.
 
@@ -133,7 +133,7 @@ To run Django tests with a temporary in-memory SQLite database from `backend`:
 ```powershell
 $env:DB_ENGINE = 'django.db.backends.sqlite3'
 $env:DB_NAME = ':memory:'
-$env:DJANGO_DEBUG = 'true'
+$env:DEBUG = 'true'
 ..\venv\Scripts\python.exe manage.py test core.tests --verbosity 1
 ```
 
@@ -143,16 +143,16 @@ Copy `backend/.env.example` to `backend/.env`. Database credentials are required
 
 | Variable | Purpose |
 | --- | --- |
-| `DJANGO_SECRET_KEY` | Django signing secret; use a strong environment-supplied value outside local development |
-| `DJANGO_DEBUG` | Enables local debug settings; production must use `False` |
-| `DJANGO_ALLOWED_HOSTS` | Allowed hostnames; set explicitly for production |
+| `SECRET_KEY` | Django signing secret; supply a strong environment value outside local development |
+| `DEBUG` | Enables local debug settings; production must use `False` |
+| `ALLOWED_HOSTS` | Comma-separated allowed hostnames; set explicitly for production |
 | `DB_ENGINE` | Database backend; defaults to PostgreSQL |
 | `DB_NAME`, `DB_USER`, `DB_PASSWORD` | Local database name and credentials |
 | `DB_HOST`, `DB_PORT` | Database connection address; local defaults are `localhost:5432` |
 | `CORS_ALLOWED_ORIGINS` | Allowed browser origins when using cross-origin frontend hosting |
 | `CSRF_TRUSTED_ORIGINS` | Trusted HTTPS origins for deployment |
 
-For a separate development backend computer, set `NCD_BACKEND_URL` in the Vite terminal. Do not put database credentials or Django secrets in frontend files.
+The backend also accepts the earlier `DJANGO_SECRET_KEY`, `DJANGO_DEBUG`, and `DJANGO_ALLOWED_HOSTS` names for compatibility. For a separate development backend computer, set `NCD_BACKEND_URL` in the Vite terminal. Do not put database credentials or Django secrets in frontend files.
 
 ## Data and security
 
